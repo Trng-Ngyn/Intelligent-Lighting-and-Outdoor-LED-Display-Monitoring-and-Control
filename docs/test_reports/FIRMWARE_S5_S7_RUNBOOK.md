@@ -102,6 +102,45 @@ lệnh PlatformIO từ `src\firmware_esp32_idf\` với `& '..\..\.venv\Scripts\p
 
 6. Ghi `docs/test_reports/FIRMWARE_S5_VALIDATION.md` khi có kết quả thật.
 
+## W6 — Cảm biến BH1750 + Hall/Reed trên bo thật
+
+Chỉ chạy sau khi đã xác nhận sơ đồ đấu dây với người phụ trách phần cứng. Pinout
+mặc định và cách đổi nằm ở `src/firmware_esp32_idf/README.md` mục W6; bằng chứng
+host-side ở `docs/test_reports/FIRMWARE_W6_HOST_SIDE_VALIDATION.md`.
+
+1. Đấu dây theo bảng W6 (I2C SDA=21/SCL=22; vị trí 1/2 = GPIO27/26; active-low,
+   pull-up nội). Không dùng GPIO16/17 vì là UART provisioning, không dùng
+   GPIO34–39 vì thiếu pull-up.
+
+2. Xác nhận telemetry mang trạng thái cảm biến: mỗi 10s bản tin
+   `telemetry/v1/.../LGT_NODE_001` có object `sensors` với `occupancy`,
+   `positions_mask`, `position`, `lux`, `lux_valid`, `bh1750_ok`.
+   Che/rút BH1750 → `lux_valid=false`, `bh1750_ok=false`, `quality=DEGRADED`,
+   `ambient_lux` giữ giá trị hợp lệ cuối (không về 0).
+
+3. Kích hoạt Hall/reed: đưa xe vào vị trí 1 → chờ >40ms debounce → phải có
+   `alerts/v1/SITE_01/light/LGT_NODE_001` với `alert_code=VEHICLE_ENTER`,
+   `event_seq` tăng 1. Di chuyển sang vị trí 2 khi vẫn trong bãi → **không**
+   alert. Ra khỏi bãi → `VEHICLE_EXIT`, `event_seq` tăng tiếp.
+
+4. Bắt một alert thật (payload + User Properties MQTT 5) và kiểm chứng:
+
+   ```powershell
+   & '.\.venv\Scripts\python.exe' tools\verify_firmware_alert.py `
+       --payload-file C:\secure\captured-alert.json `
+       --props-file C:\secure\props.json `
+       --topic alerts/v1/SITE_01/light/LGT_NODE_001 `
+       --site SITE_01 --device-type light --device-id LGT_NODE_001 `
+       --secret-file C:\secure\master.secret --last-event-seq 2
+   ```
+
+   Mong đợi `OK code=... event_seq=...`; thử sửa payload phải bị từ chối chữ ký.
+
+5. Trong soak: `event_seq` liên tục trừ khi `q_publish` overflow làm mất một
+   alert (log `drop-oldest`). Ghi rõ nếu có gap.
+
+6. Ghi `docs/test_reports/FIRMWARE_W6_HARDWARE_VALIDATION.md` khi có kết quả.
+
 ## S6 — Soak 4h và nghiệm thu hợp đồng
 
 1. Giữ nguyên firmware, ghi log monitor vào file **ngoài repo**:
@@ -200,11 +239,15 @@ host key.
 | `tests/test_firmware_audit.py` | **11 test OK**: device key 32 byte, chunk CRC, `PROV SHOW` không lộ secret, payload qua jsonschema+`verify_envelope`, hợp đồng S3/S5/S7 |
 | `tools/provision.py` | host dẫn xuất device key, chunk CRC + tổng CRC, `show` chỉ in fingerprint |
 | `tools/verify_firmware_telemetry.py` | kiểm chứng HMAC/schema/topic/sequence với secret đọc từ file/env/prompt ẩn |
+| `tools/verify_firmware_alert.py` | kiểm chứng alert `VEHICLE_ENTER/EXIT`: HMAC/topic/`event_seq`/`sensors`; không in secret |
+| `tests/test_sensor_logic_host.py` | vector raw→lux, debounce 40ms, enter/exit, đổi vị trí không alert |
+| `tests/test_firmware_payload_host.py` | telemetry GOOD/DEGRADED + `sensors`, alert enter/exit, HMAC, reject buffer nhỏ/tamper |
+| `tests/test_w6_virtual_device.py` | thiết bị ảo enter → move → exit; chỉ 2 alert, `event_seq` 1→2 |
 | `tools/negative_mtls_matrix.py --all` | lab: **8/8 ca** bị từ chối/kết nối đúng kỳ vọng |
 | `tools/soak_collector.py --self-test 5 --interval-sec 1` | 5/5 payload mẫu qua schema+HMAC+sequence; `error_counts={}` (không phải bằng chứng bo) |
-| Build sạch `esp32_dev` | `[SUCCESS] Took 321.96 seconds`, RAM 11.5%, Flash 71.5% |
+| Build sạch `esp32_dev` | `[SUCCESS] Took 125.96 seconds`, RAM 11.5% (37592 B), Flash 73.1% (1006088 B) |
 | Build sạch `esp32_secure` (compile only) | `[SUCCESS] Took 319.77 seconds`, RAM 11.5%, Flash 71.8%; **chưa flash** |
-| Suite đầy đủ | `python -m unittest discover -s tests -p "test_*.py"` → **114 test OK** |
+| Suite đầy đủ | `python -m unittest discover -s tests -p "test_*.py"` → **123 test OK** |
 | CI lint | `flake8 src tools tests lab --select=E9,F63,F7,F82` → **0 lỗi** |
 | `git diff --check` | không có whitespace error (chỉ cảnh báo CRLF→LF khi Git chạm file) |
 

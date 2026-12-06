@@ -1,18 +1,21 @@
 # Firmware ESP32-WROOM-32 (ESP-IDF)
 
-Project thay thế dần `src/firmware_esp32/` (Arduino). Đã sang mốc **S2+S3+S4:**
-telemetry Annex C, HMAC-SHA256, mTLS MQTT 5, đúng 3 task FreeRTOS, hardening
-(watchdog, timeout/retry, chính sách queue), tool provisioning và build profile
-`secure`. Bằng chứng: `docs/test_reports/FIRMWARE_S1_VALIDATION.md`,
-`FIRMWARE_S2_VALIDATION.md`, `FIRMWARE_S3_VALIDATION.md`,
-`FIRMWARE_S4_VALIDATION.md`, và bảng tổng hợp
+Project thay thế dần `src/firmware_esp32/` (Arduino). Đã sang mốc
+**S2+S3+S4+W6:** telemetry Annex C, HMAC-SHA256, mTLS MQTT 5, đúng 3 task
+FreeRTOS, hardening (watchdog, timeout/retry, chính sách queue), tool
+provisioning, build profile `secure`, và cảm biến **BH1750 + Hall A3144/reed**
+với alert `VEHICLE_ENTER`/`VEHICLE_EXIT`. Bằng chứng:
+`docs/test_reports/FIRMWARE_S1_VALIDATION.md`, `FIRMWARE_S2_VALIDATION.md`,
+`FIRMWARE_S3_VALIDATION.md`, `FIRMWARE_S4_VALIDATION.md`,
+`FIRMWARE_W6_HOST_SIDE_VALIDATION.md`, và bảng tổng hợp
 `docs/test_reports/FIRMWARE_AUDIT_S0_S7.md`.
 
-**S2/S3/S4 mới chỉ dừng ở mức build/kiểm chứng tĩnh + lab.** Chưa nạp firmware,
-chưa provisioning/chạy soak 4h trên bo thật. `esp32_secure` đã **build để kiểm
-chứng compile**, chưa flash, không `espefuse burn`, không burn `FLASH_CRYPT_CNT`.
-Master secret chỉ tồn tại trên host: firmware nhận và lưu **device key 32 byte**
-đã dẫn xuất, không nhận/lưu master secret.
+**S2/S3/S4/W6 mới chỉ dừng ở mức build/kiểm chứng tĩnh + lab/host.** Chưa nạp
+firmware, chưa provisioning/chạy soak 4h trên bo thật, chưa nghiệm thu cảm biến
+thật. `esp32_secure` đã **build để kiểm chứng compile**, chưa flash, không
+`espefuse burn`, không burn `FLASH_CRYPT_CNT`. Master secret chỉ tồn tại trên
+host: firmware nhận và lưu **device key 32 byte** đã dẫn xuất, không nhận/lưu
+master secret.
 
 ## Toolchain
 
@@ -72,7 +75,7 @@ PlatformIO tạo `partitions.bin` trực tiếp từ CSV, nhưng firmware vẫn 
 | Task | Nhịp | Việc làm |
 | :-- | :-- | :-- |
 | `pccom-net` | sự kiện + 1s poll queue | WiFi STA, SNTP, mTLS MQTT 5, giữ LWT, **duy nhất** nơi gọi publish |
-| `pccom-ingest` | theo `q_sample_req` | Dựng payload Annex C, lấy sequence từ NVS, ký HMAC, đẩy vào `q_publish` |
+| `pccom-ingest` | theo `q_sample_req` + drain GPIO 50ms | Đọc cảm biến, dựng payload Annex C + alert, lấy sequence từ NVS, ký HMAC, đẩy vào `q_publish` |
 | `pccom-tele` | `vTaskDelayUntil` 10s | Chỉ gửi yêu cầu lấy mẫu vào `q_sample_req` |
 
 Không có task thứ tư. MQTT client của ESP-IDF tự tạo task nội bộ của nó.
@@ -99,8 +102,8 @@ Không có task thứ tư. MQTT client của ESP-IDF tự tạo task nội bộ 
 Phạm vi bản tin:
 
 - Publish `telemetry/v1/{site}/{type}/{id}`, QoS 1, retain false,
-  Content-Type `application/json`. Giá trị `ambient_lux` lấy từ ADC1_CH6
-  (GPIO34); serialize bằng buffer tĩnh, không cấp phát heap lúc đóng gói.
+  Content-Type `application/json`. Giá trị `ambient_lux` lấy từ **BH1750**;
+  serialize bằng buffer tĩnh, không cấp phát heap lúc đóng gói.
 - Publish `status/v1/{site}/{type}/{id}` = `online` lúc CONNECT và
   `offline` qua LWT, QoS 1, retain true, Will Delay Interval = 0, keepalive 15s.
 - Mọi bản tin có User Properties `correlation_id`, `ts_ms`, `signature`;
@@ -109,6 +112,45 @@ Phạm vi bản tin:
   provisioning. Firmware chỉ copy 32 byte từ NVS (`pccom_copy_device_key`).
 - **Không subscribe** `commands/v1/...`, không publish `dim/result`, không
   fallback offline. Topic/handler lệnh chỉ đặt chỗ trong `pccom_reserved.*`.
+
+## W6 — Cảm biến BH1750 + Hall/Reed
+
+Pinout mặc định nằm ở đầu `main/pccom_config.h`; **sửa trước khi flash bo khác**:
+
+| Thành phần | Chân / giá trị |
+| :-- | :-- |
+| I2C SDA / SCL | GPIO21 / GPIO22 |
+| BH1750 | `0x23`, I2C0 100 kHz, retry 5s khi lỗi |
+| Vị trí xe 1/2/3/4 | GPIO27 / 26 / 25 / 33 |
+| Số vị trí bật | 2 (`PCCOM_VEHICLE_POSITION_COUNT`) |
+| Mức tích cực | Active-low, pull-up nội |
+| Debounce | 40 ms |
+| UART provisioning | GPIO16/17 (không dùng cho cảm biến) |
+
+- ISR chỉ ghi `{position, level, tick}` vào `gpio_queue`; debounce và luật
+  enter/exit chạy trong task ingestion. Xe di chuyển giữa các vị trí khi vẫn
+  còn trong bãi **không** phát alert.
+- Telemetry thêm object `sensors` (`occupancy`, `positions_mask`, `position`,
+  `lux`, `lux_valid`, `bh1750_ok`) và đặt `quality=DEGRADED` khi lux không hợp
+  lệ/BH1750 lỗi, đồng thời giữ lux hợp lệ cuối (không ghi 0 giả).
+- Alert `alerts/v1/{site}/light/{id}`, `alert_code` `VEHICLE_ENTER`/`VEHICLE_EXIT`,
+  `severity=INFO`, `event_seq` top-level. `event_seq` lưu riêng ở namespace
+  `pccom_rt` key `event_seq`, không ảnh hưởng `sequence` telemetry.
+- Không đệm offline: alert lúc chưa sẵn sàng thời gian/MQTT bị bỏ và **không**
+  tiêu `event_seq`.
+- Xe đã đỗ lúc boot hiện trong telemetry nhưng không phát `VEHICLE_ENTER` vì
+  không có cạnh quan sát được.
+
+Chạy test host cho cảm biến/payload/thiết bị ảo:
+
+```powershell
+& '..\..\.venv\Scripts\python.exe' -m unittest `
+    tests.test_sensor_logic_host tests.test_firmware_payload_host `
+    tests.test_w6_virtual_device -v
+```
+
+Bằng chứng chi tiết và checklist phần cứng (PENDING):
+`docs/test_reports/FIRMWARE_W6_HOST_SIDE_VALIDATION.md`.
 
 ## Provisioning UART1 (lần đầu boot)
 
@@ -192,14 +234,19 @@ prompt ẩn — không nhận qua đối số dòng lệnh. File khung có đuô
 - `python -m unittest tests.test_firmware_audit -v` (11 test: device key/chunk
   CRC/`PROV SHOW` không lộ secret, payload qua jsonschema+`verify_envelope`,
   hợp đồng S3/S5/S7 trong source).
-- `python -m unittest discover -s tests -p "test_*.py"` → 114 test OK.
+- `python -m unittest discover -s tests -p "test_*.py"` → **123 test OK**,
+  gồm vector cảm biến, payload renderer và thiết bị ảo W6.
 - `tools/negative_mtls_matrix.py --all` → 8/8 ca mTLS âm bị từ chối đúng mã lỗi
   (chạy lab, không cần bo).
 - `tools/soak_collector.py --self-test 5 --interval-sec 1 --out <temp>.json`
   kiểm tra collector bằng payload mẫu; **không** thay thế soak 4h trên bo.
 - `tools/verify_firmware_telemetry.py` kiểm chứng payload capture được: schema,
   topic, User Properties, HMAC và sequence nối tiếp. Không in secret.
+- `tools/verify_firmware_alert.py` kiểm chứng alert `VEHICLE_ENTER`/`EXIT`:
+  topic, schema, HMAC, `ts_ms` khớp User Property và `event_seq` nối tiếp.
+  Không in payload/secret.
 - Quy trình S5–S7 khi có bo: `docs/test_reports/FIRMWARE_S5_S7_RUNBOOK.md`.
+- Báo cáo W6 host-side: `docs/test_reports/FIRMWARE_W6_HOST_SIDE_VALIDATION.md`.
 
 Khi cần thay broker/dev/profile, phải xóa `sdkconfig.dev` / `sdkconfig.secure`
 và build lại env tương ứng như mô tả ở phần trên.

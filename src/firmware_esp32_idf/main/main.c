@@ -16,6 +16,7 @@
 #include "pccom_nvs.h"
 #include "pccom_provision.h"
 #include "pccom_security.h"
+#include "pccom_sensors.h"
 #include "pccom_telemetry.h"
 
 #if defined(PCCOM_PROFILE_DEV)
@@ -69,9 +70,20 @@ void app_main(void)
                                     sizeof(pccom_sample_request_t));
     ctx.publish_queue = xQueueCreate(PCCOM_PUBLISH_QUEUE_LEN,
                                      sizeof(pccom_publish_item_t));
-    if (ctx.events == NULL || ctx.sample_queue == NULL || ctx.publish_queue == NULL) {
+    ctx.gpio_queue = xQueueCreate(PCCOM_GPIO_QUEUE_LEN,
+                                  sizeof(pccom_gpio_event_t));
+    if (ctx.events == NULL || ctx.sample_queue == NULL ||
+        ctx.publish_queue == NULL || ctx.gpio_queue == NULL) {
         ESP_LOGE(TAG, "không tạo được queue/event group");
         return;
+    }
+
+    /* W6: BH1750 + Hall/Reed. A missing sensor is logged and reported as
+     * invalid telemetry; it must not stop network/telemetry tasks. */
+    err = pccom_sensors_init(ctx.gpio_queue);
+    if (err != ESP_OK) {
+        ESP_LOGW(TAG, "sensor init chưa hoàn tất: %s; telemetry sẽ báo invalid",
+                 esp_err_to_name(err));
     }
 
     /* S3: sdkconfig bật TWDT sẵn với timeout 5s và giám sát idle task CPU0/1.
@@ -102,7 +114,7 @@ void app_main(void)
         return;
     }
     ctx.net_task = net_task;
-    ok = xTaskCreate(&pccom_ingestion_task, "pccom-ingest", 6144, &ctx, 5,
+    ok = xTaskCreate(&pccom_ingestion_task, "pccom-ingest", 8192, &ctx, 5,
                      &ingest_task);
     if (ok != pdPASS || esp_task_wdt_add(ingest_task) != ESP_OK) {
         ESP_LOGE(TAG, "không tạo/đăng ký được Ingestion task");

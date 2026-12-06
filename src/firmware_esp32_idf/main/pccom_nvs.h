@@ -13,4 +13,8 @@ esp_err_t pccom_nvs_load(pccom_config_t *cfg);
 esp_err_t pccom_nvs_save(const pccom_config_t *cfg);
 esp_err_t pccom_nvs_next_sequence(uint32_t *sequence);
 
+/* Separate counter for vehicle events so alert gaps never disturb the Annex C
+ * telemetry sequence. Stored in PCCOM_RUNTIME_NAMESPACE under "event_seq". */
+esp_err_t pccom_nvs_next_event_sequence(uint32_t *sequence);
+
 #endif /* PCCOM_NVS_H */

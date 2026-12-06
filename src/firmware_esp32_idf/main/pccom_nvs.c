@@ -231,9 +231,9 @@ esp_err_t pccom_nvs_save(const pccom_config_t *cfg)
     return ESP_OK;
 }
 
-esp_err_t pccom_nvs_next_sequence(uint32_t *sequence)
+static esp_err_t pccom_nvs_next_runtime_counter(const char *key, uint32_t *sequence)
 {
-    if (sequence == NULL) {
+    if (key == NULL || sequence == NULL) {
         return ESP_ERR_INVALID_ARG;
     }
 
@@ -245,13 +245,13 @@ esp_err_t pccom_nvs_next_sequence(uint32_t *sequence)
     }
 
     uint32_t seq = 0;
-    err = nvs_get_u32(h, "seq", &seq);
+    err = nvs_get_u32(h, key, &seq);
     if (err == ESP_ERR_NVS_NOT_FOUND) {
         err = ESP_OK;
     }
     if (err == ESP_OK) {
         seq += 1;
-        err = nvs_set_u32(h, "seq", seq);
+        err = nvs_set_u32(h, key, seq);
     }
     if (err == ESP_OK) {
         err = nvs_commit(h);
@@ -263,4 +263,14 @@ esp_err_t pccom_nvs_next_sequence(uint32_t *sequence)
     }
     *sequence = seq;
     return ESP_OK;
+}
+
+esp_err_t pccom_nvs_next_sequence(uint32_t *sequence)
+{
+    return pccom_nvs_next_runtime_counter("seq", sequence);
+}
+
+esp_err_t pccom_nvs_next_event_sequence(uint32_t *sequence)
+{
+    return pccom_nvs_next_runtime_counter("event_seq", sequence);
 }

@@ -61,6 +61,38 @@
 #define PCCOM_SAMPLE_QUEUE_LEN 4
 #define PCCOM_PUBLISH_QUEUE_LEN 8
 
+/* W6 sensors. Defaults target the common ESP32-WROOM-32 devkit wiring; change
+ * here (or provision later) before flashing a different board.
+ *
+ * - I2C BH1750: SDA=21, SCL=22, address 0x23 (ADDR pin low).
+ * - Hall A3144 / reed switch: active-low, internal pull-up, one GPIO per
+ *   position. GPIO34-39 are avoided because they have no internal pull-up.
+ * - GPIO16/17 stay reserved for the provisioning UART. */
+#define PCCOM_I2C_PORT 0
+#define PCCOM_I2C_SDA_GPIO 21
+#define PCCOM_I2C_SCL_GPIO 22
+#define PCCOM_BH1750_I2C_ADDR 0x23
+#define PCCOM_BH1750_I2C_HZ 100000
+#define PCCOM_BH1750_RETRY_MS 5000
+
+#define PCCOM_VEHICLE_POSITION_COUNT 2
+#define PCCOM_VEHICLE_GPIO_POS1 27
+#define PCCOM_VEHICLE_GPIO_POS2 26
+#define PCCOM_VEHICLE_GPIO_POS3 25
+#define PCCOM_VEHICLE_GPIO_POS4 33
+#define PCCOM_VEHICLE_ACTIVE_LEVEL 0
+#define PCCOM_VEHICLE_DEBOUNCE_MS 40
+#define PCCOM_GPIO_QUEUE_LEN 16
+
+/* One GPIO edge captured by the ISR and drained by the ingestion task. The
+ * ISR only records position/level/time; debounce and event rules run outside
+ * the ISR. tick_ms is derived from the FreeRTOS tick (1 ms in this project). */
+typedef struct {
+    uint8_t position;
+    uint8_t level;
+    uint32_t tick_ms;
+} pccom_gpio_event_t;
+
 typedef struct {
     char site_id[PCCOM_ID_MAX];
     char device_type[PCCOM_ID_MAX];
@@ -104,6 +136,7 @@ typedef struct {
     const pccom_config_t *cfg;
     QueueHandle_t sample_queue;
     QueueHandle_t publish_queue;
+    QueueHandle_t gpio_queue;
     EventGroupHandle_t events;
 
     /* Bộ đếm vận hành để log định kỳ, không dùng cho logic nghiệp vụ. */
