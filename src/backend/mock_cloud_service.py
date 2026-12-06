@@ -30,8 +30,8 @@ SRC_ROOT = Path(__file__).resolve().parents[1]
 if str(SRC_ROOT) not in sys.path:
     sys.path.insert(0, str(SRC_ROOT))
 
+from backend.app.db import insert_telemetry_lighting
 from edge_simulator.config import ConfigError, DeviceSpec, SimulatorConfig, load_config
-from app.db import insert_telemetry_lighting
 from edge_simulator.mqtt_client import Mqtt5Client, MqttConnectionError
 from iot_protocol.headers import (
     ALERT_HEADER_MISSING,

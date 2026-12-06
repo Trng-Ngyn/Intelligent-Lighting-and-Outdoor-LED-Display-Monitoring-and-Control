@@ -3,7 +3,7 @@ from datetime import datetime, timezone
 
 from sqlalchemy import create_engine, text
 from sqlalchemy.engine import Engine
-from app.core.config import settings
+from .core.config import settings
 
 _engine: Engine | None = None
 
