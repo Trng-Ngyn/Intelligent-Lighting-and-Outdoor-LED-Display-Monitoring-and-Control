@@ -3,7 +3,7 @@ x-logging: &logging
   driver: json-file
   options: {max-size: "10m", max-file: "3"}
 x-app: &app
-  image: pccom-staging-api:local
+  image: ${STAGING_API_IMAGE:-pccom-staging-api:local}
   build: {context: ., dockerfile: deploy/staging/Dockerfile.api}
   restart: unless-stopped
   init: true
@@ -38,24 +38,24 @@ services:
       STAGING_DEMO: ${STAGING_DEMO:-0}
       DEV_USER_ID: 00000000-0000-4000-8000-000000000001
     command: ["python","tools/staging/migrate.py"]
-    secrets: [db_admin,db_api,db_ingestion]
-    volumes: ["./.staging/registry.json:/run/config/registry.json:ro"]
+    secrets: [db_admin,db_api,db_ingestion,db_ai]
+    volumes: ["${STAGING_DIR:-./.staging}/registry.json:/run/config/registry.json:ro"]
     depends_on:
       timescaledb: {condition: service_healthy}
   mosquitto:
-    image: pccom-staging-mqtt:local
+    image: ${STAGING_MQTT_IMAGE:-pccom-staging-mqtt:local}
     build: {context: ., dockerfile: deploy/staging/Dockerfile.mqtt}
     restart: unless-stopped
     ports: ["8883:8883"]
     volumes:
       - ./deploy/staging/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
-      - ./.staging/acl:/run/config/acl:ro
-      - ./.staging/pki/server/ca.crt:/run/pki/ca.crt:ro
-      - ./.staging/pki/server/client.crt:/run/pki/server.crt:ro
-      - ./.staging/pki/server/client.key:/run/pki/server.key:ro
-      - ./.staging/pki/svc-health/ca.crt:/run/health/ca.crt:ro
-      - ./.staging/pki/svc-health/client.crt:/run/health/client.crt:ro
-      - ./.staging/pki/svc-health/client.key:/run/health/client.key:ro
+      - ${STAGING_DIR:-./.staging}/acl:/run/config/acl:ro
+      - ${STAGING_DIR:-./.staging}/pki/server/ca.crt:/run/pki/ca.crt:ro
+      - ${STAGING_DIR:-./.staging}/pki/server/client.crt:/run/pki/server.crt:ro
+      - ${STAGING_DIR:-./.staging}/pki/server/client.key:/run/pki/server.key:ro
+      - ${STAGING_DIR:-./.staging}/pki/svc-health/ca.crt:/run/health/ca.crt:ro
+      - ${STAGING_DIR:-./.staging}/pki/svc-health/client.crt:/run/health/client.crt:ro
+      - ${STAGING_DIR:-./.staging}/pki/svc-health/client.key:/run/health/client.key:ro
       - mqttdata:/mosquitto/data
     healthcheck:
       test: ["CMD","mosquitto_pub","-h","localhost","-p","8883","--cafile","/run/health/ca.crt","--cert","/run/health/client.crt","--key","/run/health/client.key","-q","1","-t","staging/health","-m","ok"]
@@ -83,13 +83,71 @@ services:
     command: ["python","-m","ingestion.worker"]
     secrets: [db_ingestion]
     volumes:
-      - ./.staging/pki/svc-ingestion/ca.crt:/run/pki/ca.crt:ro
-      - ./.staging/pki/svc-ingestion/client.crt:/run/pki/client.crt:ro
-      - ./.staging/pki/svc-ingestion/client.key:/run/pki/client.key:ro
+      - ${STAGING_DIR:-./.staging}/pki/svc-ingestion/ca.crt:/run/pki/ca.crt:ro
+      - ${STAGING_DIR:-./.staging}/pki/svc-ingestion/client.crt:/run/pki/client.crt:ro
+      - ${STAGING_DIR:-./.staging}/pki/svc-ingestion/client.key:/run/pki/client.key:ro
     depends_on:
       migrate: {condition: service_completed_successfully}
       mosquitto: {condition: service_healthy}
     healthcheck: {test: ["CMD","python","src/ingestion/healthcheck.py"], interval: 10s, timeout: 5s, retries: 15}
+  ai-inference:
+    image: ${STAGING_AI_IMAGE:-pccom-staging-ai-inference:local}
+    build:
+      context: ./ai-inference
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    init: true
+    read_only: true
+    tmpfs: ["/tmp:rw,noexec,nosuid,size=128m"]
+    security_opt: ["no-new-privileges:true"]
+    expose: ["8000"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,json; d=json.load(urllib.request.urlopen('http://localhost:8000/health',timeout=8)); assert d['status']=='ok', d"]
+      interval: 20s
+      timeout: 10s
+      retries: 10
+      start_period: 120s
+    logging: *logging
+    networks: [data]
+  ai-telemetry-adapter:
+    <<: *app
+    command: ["python", "ai-inference/scripts/telemetry_adapter.py"]
+    restart: unless-stopped
+    init: true
+    read_only: true
+    tmpfs: ["/tmp:rw,noexec,nosuid,size=32m"]
+    security_opt: ["no-new-privileges:true"]
+    environment:
+      <<: *db
+      PGUSER: pccom_ai
+      PGPASSWORD_FILE: /run/secrets/db_ai
+      AI_API_URL: http://ai-inference:8000/api/v1/ai/predict-anomaly
+      MQTT_HOST: mosquitto
+      MQTT_PORT: "8883"
+      MQTT_CA_FILE: /run/pki/ca.crt
+      MQTT_CERT_FILE: /run/pki/client.crt
+      MQTT_KEY_FILE: /run/pki/client.key
+      SIGNING_SECRET_FILE: /run/secrets/signing
+      ADAPTER_QUEUE_SIZE: "1000"
+      STAGING_REGISTRY_FILE: /run/config/registry.json
+    secrets: [db_ai,signing]
+    volumes:
+      - ${STAGING_DIR:-./.staging}/registry.json:/run/config/registry.json:ro
+      - ${STAGING_DIR:-./.staging}/pki/svc-ai-inference/ca.crt:/run/pki/ca.crt:ro
+      - ${STAGING_DIR:-./.staging}/pki/svc-ai-inference/client.crt:/run/pki/client.crt:ro
+      - ${STAGING_DIR:-./.staging}/pki/svc-ai-inference/client.key:/run/pki/client.key:ro
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+      ai-inference: {condition: service_healthy}
+      mosquitto: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,json; x=json.load(urllib.request.urlopen('http://127.0.0.1:8081/healthz',timeout=4)); assert x['status']=='ok', x"]
+      interval: 15s
+      timeout: 6s
+      retries: 6
+      start_period: 20s
+    logging: *logging
+    networks: [data]
   api:
     <<: *app
     environment:
@@ -108,9 +166,9 @@ services:
       MQTT_KEY: /run/pki/client.key
     secrets: [db_api,jwt,operator_password,signing]
     volumes:
-      - ./.staging/pki/svc-web-gateway/ca.crt:/run/pki/ca.crt:ro
-      - ./.staging/pki/svc-web-gateway/client.crt:/run/pki/client.crt:ro
-      - ./.staging/pki/svc-web-gateway/client.key:/run/pki/client.key:ro
+      - ${STAGING_DIR:-./.staging}/pki/svc-web-gateway/ca.crt:/run/pki/ca.crt:ro
+      - ${STAGING_DIR:-./.staging}/pki/svc-web-gateway/client.crt:/run/pki/client.crt:ro
+      - ${STAGING_DIR:-./.staging}/pki/svc-web-gateway/client.key:/run/pki/client.key:ro
     depends_on:
       migrate: {condition: service_completed_successfully}
       mosquitto: {condition: service_healthy}
@@ -120,13 +178,13 @@ services:
       timeout: 5s
       retries: 15
   web:
-    image: pccom-staging-web:local
+    image: ${STAGING_WEB_IMAGE:-pccom-staging-web:local}
     build: {context: ., dockerfile: deploy/staging/Dockerfile.web}
     restart: unless-stopped
     ports: ["443:8443"]
     volumes:
-      - ./.staging/pki/server/client.crt:/run/pki/server.crt:ro
-      - ./.staging/pki/server/client.key:/run/pki/server.key:ro
+      - ${STAGING_DIR:-./.staging}/pki/server/client.crt:/run/pki/server.crt:ro
+      - ${STAGING_DIR:-./.staging}/pki/server/client.key:/run/pki/server.key:ro
     depends_on:
       api: {condition: service_healthy}
     healthcheck:
@@ -207,10 +265,11 @@ networks:
   data:
   monitor:
 secrets:
-  db_admin: {file: ./.staging/secrets/db_admin}
-  db_api: {file: ./.staging/secrets/db_api}
-  db_ingestion: {file: ./.staging/secrets/db_ingestion}
-  jwt: {file: ./.staging/secrets/jwt}
-  operator_password: {file: ./.staging/secrets/operator_password}
-  signing: {file: ./.staging/secrets/signing}
-  grafana_password: {file: ./.staging/secrets/grafana_password}
+  db_admin: {file: "${STAGING_DIR:-./.staging}/secrets/db_admin"}
+  db_api: {file: "${STAGING_DIR:-./.staging}/secrets/db_api"}
+  db_ai: {file: "${STAGING_DIR:-./.staging}/secrets/db_ai"}
+  db_ingestion: {file: "${STAGING_DIR:-./.staging}/secrets/db_ingestion"}
+  jwt: {file: "${STAGING_DIR:-./.staging}/secrets/jwt"}
+  operator_password: {file: "${STAGING_DIR:-./.staging}/secrets/operator_password"}
+  signing: {file: "${STAGING_DIR:-./.staging}/secrets/signing"}
+  grafana_password: {file: "${STAGING_DIR:-./.staging}/secrets/grafana_password"}

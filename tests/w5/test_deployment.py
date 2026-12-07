@@ -32,7 +32,9 @@ def test_internal_pki_purposes_permissions_and_no_overwrite(tmp_path):
 
 def test_compose_paths_and_public_ports():
     compose = yaml.safe_load((ROOT / "docker-compose.staging.yml").read_text())
-    assert len(compose["services"]) == 13
+    assert {"ai-inference", "ai-telemetry-adapter"} <= compose["services"].keys()
+    assert not compose["services"]["ai-inference"].get("ports")
+    assert not compose["services"]["ai-telemetry-adapter"].get("ports")
     assert not compose["services"]["timescaledb"].get("ports")
     assert not compose["services"]["api"].get("ports")
     assert compose["services"]["mosquitto"]["ports"] == ["8883:8883"]
@@ -41,7 +43,8 @@ def test_compose_paths_and_public_ports():
             if name not in ("mosquitto", "web"):
                 assert port.startswith("127.0.0.1:")
         if "build" in service:
-            assert (ROOT / service["build"]["dockerfile"]).is_file()
+            build = service["build"]
+            assert (ROOT / build["context"] / build["dockerfile"]).is_file()
         for volume in service.get("volumes", []):
             source = volume.split(":")[0]
             if source.startswith("./") and not source.startswith("./.staging/"):

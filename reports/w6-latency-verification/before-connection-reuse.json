@@ -1,0 +1,104 @@
+{
+  "recorded_at": "2026-12-06T18:55:46.477805+00:00",
+  "environment": "native-latency-demo",
+  "revision": "",
+  "taxonomy": "at06-v1",
+  "dataset": "at06_demo.csv",
+  "dataset_kind": "demo",
+  "dataset_sha256": "894b49df69fd7a09a077e933639c7b4541a2d532e8a35442e2901d72c4f2cc6d",
+  "total_samples": 500,
+  "model_feature_samples": 500,
+  "model_signal_count": 500,
+  "model_signal_on_normal_labels": 100,
+  "binary_anomaly_metrics": {
+    "accuracy": 1.0,
+    "precision": 1.0,
+    "recall": 1.0,
+    "f1": 1.0,
+    "false_positive_rate": 0.0,
+    "tp": 400,
+    "fp": 0,
+    "tn": 100,
+    "fn": 0
+  },
+  "fault_code_exact_accuracy": 1.0,
+  "per_class": {
+    "NORMAL": {
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "support": 100
+    },
+    "F01": {
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "support": 100
+    },
+    "F02": {
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "support": 100
+    },
+    "F03": {
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "support": 100
+    },
+    "F04": {
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "support": 100
+    }
+  },
+  "latency": {
+    "batch_size": 50,
+    "batches_measured": 10,
+    "mean_ms": 52.81364300003588,
+    "p50_ms": 28.17521899987696,
+    "p95_ms": 258.24263300000894,
+    "p99_ms": 258.24263300000894,
+    "max_ms": 258.24263300000894,
+    "batches_over_or_equal_150ms": 1,
+    "over_limit_batch_numbers": [
+      2
+    ],
+    "batch_times_ms": [
+      46.2,
+      258.243,
+      28.239,
+      24.531,
+      26.172,
+      28.175,
+      27.347,
+      31.7,
+      30.377,
+      27.151
+    ],
+    "inference_times_ms": [
+      37.559,
+      25.065,
+      22.406,
+      20.811,
+      21.706,
+      23.924,
+      23.101,
+      27.481,
+      26.016,
+      22.724
+    ],
+    "max_inference_ms": 37.559,
+    "readiness_ms": 13.931,
+    "warmup_times_ms": [],
+    "partial_batch_excluded_from_latency": 0
+  },
+  "targets": {
+    "each_batch_of_50_under_150_ms": false,
+    "binary_accuracy_above_90_percent": true,
+    "exact_code_accuracy_above_90_percent": true,
+    "normal_and_all_four_faults_present": true
+  }
+}

@@ -1,0 +1,33 @@
+Generated runtime files in <demo-workdir>/stage. Keep .staging out of Git.
+{"migrated": true, "registered_assets": 3}
+PostgreSQL 17 / TimescaleDB 2.32.0 schema and role migration PASS
+nginx: the configuration file <demo-workdir>/nginx.conf syntax is ok
+nginx: configuration file <demo-workdir>/nginx.conf test is successful
+Nginx health and protected alert route PASS
+HTTP batch-50 targets PASS. Waiting for full F04 acceptance.
+F01 PASS source_message_id=89ab669f-19f6-4734-9f5d-e6725683924c
+F02 PASS source_message_id=2f621f85-686d-4196-aaf3-5fda7bbef7df
+F03 PASS source_message_id=420fe249-d711-4c00-adc4-c4ee9ba4bb78
+F04: waiting for the configured 180 seconds of telemetry silence.
+F04 PASS source_message_id=58961109-580d-4c36-b3d6-2aa80fe85cbf
+{
+  "environment": "isolated-demo",
+  "checks": {
+    "F01": "89ab669f-19f6-4734-9f5d-e6725683924c",
+    "F02": "2f621f85-686d-4196-aaf3-5fda7bbef7df",
+    "F03": "420fe249-d711-4c00-adc4-c4ee9ba4bb78",
+    "F04": "58961109-580d-4c36-b3d6-2aa80fe85cbf"
+  },
+  "verified_transport": [
+    "mqtt-mtls",
+    "signed-telemetry",
+    "http-inference",
+    "signed-alert",
+    "authenticated-backend"
+  ],
+  "f04_executed": true
+}
+
+Ingestion persisted lighting and LED rows: [3, 63]
+Chromium login through Nginx and rendered F01–F04 PASS
+FULL NATIVE ACCEPTANCE PASS

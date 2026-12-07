@@ -1,9 +1,10 @@
-
 from typing import Optional, List
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class SensorSample(BaseModel):
+    model_config = ConfigDict(allow_inf_nan=False, extra="forbid")
+
     device_id: str = Field(..., min_length=1)
 
     ambient_temp_c: float
@@ -16,11 +17,16 @@ class SensorSample(BaseModel):
     display_sync_ok: bool
     sync_error_count: int = Field(..., ge=0)
 
+    # Optional W3-ML reference values. They are used for F02 rule checks
+    # and are deliberately excluded from the nine model input features.
+    current_baseline_a: Optional[float] = Field(default=None, gt=0)
+    power_baseline_w: Optional[float] = Field(default=None, gt=0)
+
 
 class PredictRequest(BaseModel):
-    batch: List[SensorSample] = Field(
-        ..., min_length=1, max_length=500
-    )
+    model_config = ConfigDict(extra="forbid")
+
+    batch: List[SensorSample] = Field(..., min_length=1, max_length=500)
 
 
 class Prediction(BaseModel):

@@ -6,6 +6,7 @@ import DeviceHistory from "../assets/components/DeviceHistory";
 import Dialog from "../assets/components/Dialog";
 import PageTitle from "../assets/components/PageTitle";
 import SearchField from "../assets/components/SearchField";
+import AiAlertsLivePanel from "./AiAlertsLivePanel";
 import StatCard from "../assets/components/StatCard";
 import { districts, downloadCsv, getDevice, matchesQuery, teams } from "../data/operations";
 import type { Alarm, Job } from "../data/operations";
@@ -124,6 +125,7 @@ export default function Alarms() {
         <StatCard title="Đang xử lý" value={String(activeCount)} description="Đã phân công kỹ thuật" />
         <StatCard title="Đã xử lý hôm nay" value="42" description="Thời gian xử lý TB: 18 phút" />
       </section>
+      <AiAlertsLivePanel />
       <div className="alarm-grid">
         <section className="panel alarm-list">
           <div className="panel-heading"><div className="title-with-badge"><h2>Danh sách cảnh báo</h2><Badge tone="blue">Đang mở · {alarms.length}</Badge></div><button className="btn" aria-expanded={advanced} onClick={() => setAdvanced(!advanced)}>Bộ lọc nâng cao</button></div>

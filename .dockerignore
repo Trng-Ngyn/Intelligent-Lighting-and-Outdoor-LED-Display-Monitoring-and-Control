@@ -10,3 +10,10 @@ __pycache__
 *.log
 inputs
 artifacts
+
+.staging-w6-demo/
+reports/w6-demo/
+
+reports/w6-final-demo/
+reports/w6-latency-demo/
+reports/w6-fast-demo/

@@ -57,7 +57,7 @@ jobs:
       - name: Run unittest discovery
         id: tests
         if: ${{ !cancelled() && steps.dependencies.outcome == 'success' }}
-        run: python tools/run_ci_tests.py capture unittest.log python tools/run_ci_tests.py tests
+        run: python tools/run_ci_tests.py capture unittest.log python -m tools.run_ci_tests tests
 
       - name: Lint Backend, MQTT Protocol and Tools
         id: lint
