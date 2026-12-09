@@ -64,9 +64,10 @@ class FakeMqttClient:
         self.result = result
         self.published: list[dict] = []
 
-    def publish(self, topic, payload, qos=0, retain=False, properties=None):
+    def publish(self, topic, payload, qos=0, retain=False, properties=None, wait_for_ack=True):
         self.published.append(
-            dict(topic=topic, payload=payload, qos=qos, retain=retain, properties=properties)
+            dict(topic=topic, payload=payload, qos=qos, retain=retain, properties=properties,
+                 wait_for_ack=wait_for_ack)
         )
         return self.result
 
@@ -175,6 +176,7 @@ class SendDimCommandTests(CoreApiHarness):
         topic = command_dim_topic(SITE, "light", "LGT_NODE_001")
         self.assertEqual(sent["topic"], topic)
         self.assertEqual((sent["qos"], sent["retain"]), (1, False))
+        self.assertFalse(sent["wait_for_ack"])
 
         body = json.loads(sent["payload"])
         self.assertEqual(body["action"], "DIM")

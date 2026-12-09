@@ -144,6 +144,7 @@ class TelemetryRuntimeHarness(unittest.TestCase):
         self._patch(patch("edge_gateway_bridge.bridge.Mqtt5Client", FakeMqttClient))
         self._patch(patch("edge_simulator.simulator_device.Mqtt5Client", FakeMqttClient))
         self._patch(patch("backend.mock_cloud_service.Mqtt5Client", FakeMqttClient))
+        self._patch(patch("backend.mock_cloud_service.insert_telemetry_lighting", return_value=False))
 
     def _patch(self, patcher):
         started = patcher.start()
