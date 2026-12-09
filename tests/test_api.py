@@ -1,6 +1,12 @@
+import sys
 import unittest
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
+
+AI_ROOT = str(Path(__file__).resolve().parents[1] / "ai-inference")
+if AI_ROOT not in sys.path:
+    sys.path.insert(0, AI_ROOT)
 
 import numpy as np
 from fastapi.testclient import TestClient
