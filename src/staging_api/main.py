@@ -241,3 +241,21 @@ def commands(batch_id: UUID, user=Depends(current_user)):
     if not rows:
         raise HTTPException(404, "Không tìm thấy nhóm lệnh")
     return {"commands": rows}
+
+
+@app.get("/api/v1/console/ai-alerts")
+@app.get("/api/v1/alerts")
+def ai_alerts(limit: int = Query(50, ge=1, le=200), user=Depends(current_user)):
+    """Return recent, tenant/site-scoped AI fault alerts for the Web console."""
+    with connection(dicts=True) as conn:
+        rows = conn.execute(
+            "SELECT e.alert_id,e.asset_id,a.asset_code,a.kind,e.source_message_id, "
+            "e.fault_code,e.severity,e.message,e.anomaly_score,e.reasons, "
+            "e.source_time,e.received_at,COALESCE(e.source_time,e.received_at) AS detected_at, "
+            "e.details->>'taxonomy' AS taxonomy,e.details->>'fault_name' AS fault_name "
+            "FROM lighting.ai_alerts e JOIN lighting.assets a USING (tenant_id,site_id,asset_id) "
+            "WHERE e.details->>'taxonomy'='at06-v1' AND " + scope_clause("a") +
+            " ORDER BY e.received_at DESC LIMIT %s",
+            (user["user_id"], limit),
+        ).fetchall()
+    return {"items": rows, "count": len(rows)}

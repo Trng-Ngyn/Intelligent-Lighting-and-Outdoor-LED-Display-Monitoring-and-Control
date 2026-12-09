@@ -36,7 +36,11 @@ def migrate():
                     conn.execute("""
                         INSERT INTO lighting.users_roles VALUES (%s,%s,%s,'ADMIN') ON CONFLICT DO NOTHING
                     """, (a["tenant_id"], a["site_id"], user_id))
-                for role, filename in (("pccom_api", "db_api"), ("pccom_ingestion", "db_ingestion")):
+                for role, filename in (
+                    ("pccom_api", "db_api"),
+                    ("pccom_ingestion", "db_ingestion"),
+                    ("pccom_ai", "db_ai"),
+                ):
                     password = (secret_directory / filename).read_text().strip()
                     if not conn.execute("SELECT 1 FROM pg_roles WHERE rolname=%s", (role,)).fetchone():
                         conn.execute(sql.SQL("CREATE ROLE {} LOGIN").format(sql.Identifier(role)))
@@ -45,6 +49,8 @@ def migrate():
                         sql.Identifier(os.environ["PGDATABASE"]), sql.Identifier(role)))
                     conn.execute(sql.SQL("GRANT USAGE ON SCHEMA lighting TO {}").format(sql.Identifier(role)))
                 conn.execute("GRANT SELECT ON ALL TABLES IN SCHEMA lighting TO pccom_api")
+                conn.execute("GRANT INSERT ON lighting.ai_alerts TO pccom_api")
+                conn.execute("GRANT SELECT ON lighting.ai_command_context TO pccom_ai")
                 conn.execute("""
                     GRANT INSERT,UPDATE,DELETE ON lighting.auth_sessions TO pccom_api;
                     GRANT INSERT,UPDATE ON lighting.staging_commands,lighting.staging_requests,lighting.staging_audit TO pccom_api;

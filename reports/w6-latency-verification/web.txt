@@ -1,0 +1,6 @@
+Verified using the database snapshot saved by the final F01–F04 integration run.
+
+PostgreSQL 17 / TimescaleDB 2.32.0 schema and role migration PASS
+Nginx health and protected alert route PASS
+Ingestion persisted lighting and LED rows: [3, 63]
+Chromium login through Nginx and rendered F01–F04 PASS

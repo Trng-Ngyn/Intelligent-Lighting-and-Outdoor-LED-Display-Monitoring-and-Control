@@ -156,8 +156,13 @@ class PayloadValidator:
         metrics = payload["metrics"]
         for name in VALUE_COLUMNS:
             values[name] = metrics.get(name, {}).get("value")
+        # ai_features_v1 is a versioned model-input object, not a normalized
+        # scalar telemetry metric, so it has no value/unit/quality triple.
+        # Keep it in details.metrics for the AI adapter, but do not index it as
+        # a metric-quality entry.
         values["metric_quality"] = Jsonb({
             name: metric["quality"] for name, metric in metrics.items()
+            if name != "ai_features_v1"
         })
         values["details"] = Jsonb({
             **metadata,

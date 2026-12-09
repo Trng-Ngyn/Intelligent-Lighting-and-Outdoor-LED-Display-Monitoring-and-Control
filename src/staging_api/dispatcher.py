@@ -6,12 +6,19 @@ import os
 import queue
 import threading
 from datetime import datetime, timezone
+import time
+from uuid import UUID
+
+from psycopg.types.json import Jsonb
 
 import paho.mqtt.client as mqtt
+from paho.mqtt.packettypes import PacketTypes
+from paho.mqtt.properties import Properties
 from iot_protocol.headers import build_headers, verify_envelope
 from iot_protocol.mqtt5 import make_publish_properties
 from iot_protocol.northbound_payload import build_envelope, derive_gateway_key
 from iot_protocol.signing import derive_device_key
+from iot_protocol.topics import parse_topic
 
 from .db import connection, secret
 
@@ -53,15 +60,21 @@ class Dispatcher:
         self.client = None
         self.thread = None
         self.results = queue.Queue(maxsize=1000)
+        self.ai_alerts = queue.Queue(maxsize=1000)
 
     def start(self):
-        self.client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id="pccom-web-gateway", protocol=mqtt.MQTTv5)
+        self.client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id="pccom-web-gateway", protocol=mqtt.MQTTv5, manual_ack=True)
         self.client.tls_set(ca_certs=os.environ["MQTT_CA"], certfile=os.environ["MQTT_CERT"], keyfile=os.environ["MQTT_KEY"])
         self.client.on_connect = self.on_connect
         self.client.on_disconnect = lambda *args: self.connected.clear()
         self.client.on_message = self.on_message
         self.client.reconnect_delay_set(1, 30)
-        self.client.connect_async(os.getenv("MQTT_HOST", "mosquitto"), int(os.getenv("MQTT_PORT", "8883")))
+        connect_properties = Properties(PacketTypes.CONNECT)
+        connect_properties.SessionExpiryInterval = 86400
+        connect_properties.ReceiveMaximum = 1000
+        self.client.connect_async(os.getenv("MQTT_HOST", "mosquitto"),
+                                  int(os.getenv("MQTT_PORT", "8883")),
+                                  clean_start=False, properties=connect_properties)
         self.client.loop_start()
         self.thread = threading.Thread(target=self.run, name="command-outbox", daemon=True)
         self.thread.start()
@@ -78,7 +91,7 @@ class Dispatcher:
         if reason_code.is_failure:
             return
         client.subscribe([("commands/v1/+/+/+/dim/result", 1), ("pccom/v1/+/+/+/ack", 1),
-                          ("pccom/lighting/+/+/result", 1)])
+                          ("pccom/lighting/+/+/result", 1), ("alerts/v1/+/+/+", 1)])
         self.connected.set()
 
     def on_message(self, client, userdata, message):
@@ -86,13 +99,17 @@ class Dispatcher:
         # commands is being published. A database UPDATE here can wait on the
         # outbox transaction and deadlock that same transaction's next PUBACK.
         if message.retain or len(message.payload) > 16384:
+            if message.qos > 0:
+                client.ack(message.mid, message.qos)
             return
+        target = self.ai_alerts if message.topic.startswith("alerts/v1/") else self.results
         try:
-            self.results.put_nowait(message)
+            target.put_nowait(message)
         except queue.Full:
-            LOG.warning("Result queue full; command still requires telemetry confirmation")
+            LOG.warning("MQTT inbound queue full; topic=%s", message.topic)
 
     def apply_result(self, message):
+        """Return True when an inbound result was safely handled or discarded."""
         try:
             raw = json.loads(message.payload)
             data = raw.get("data", raw)
@@ -105,7 +122,7 @@ class Dispatcher:
                     USING (tenant_id,site_id,asset_id) WHERE command_id=%s
                 """, (cid,)).fetchone()
                 if not row or row["state"] in ("verified", "rejected", "expired", "failed"):
-                    return
+                    return True
                 mode = row["command_mode"]
                 expected = ("commands/v1/" + row["field_site"] + "/" + row["device_type"] + "/" + row["device_code"] + "/dim/result")
                 key = derive_device_key(secret("SIGNING_SECRET"), row["field_site"], row["device_type"], row["device_code"])
@@ -115,21 +132,89 @@ class Dispatcher:
                     expected = "pccom/v1/" + row["tenant_code"] + "/" + row["cloud_site"] + "/" + row["gateway_code"] + "/ack"
                     key = derive_gateway_key(secret("SIGNING_SECRET"), row["tenant_code"], row["cloud_site"], row["gateway_code"])
                 if message.topic != expected:
-                    return
+                    return True
                 if mode != "legacy":
                     header_cid, _, _ = verify_envelope(key, message.topic, message.payload, getattr(message.properties, "UserProperty", []))
                     if header_cid != str(row["command_id"]):
-                        return
+                        return True
                 state = str(data.get("status", "")).lower()
                 if state not in ("executed", "rejected", "expired", "failed", "acknowledged"):
-                    return
+                    return True
                 conn.execute("""
                     UPDATE lighting.staging_commands SET state=%s,ack_at=clock_timestamp(),
                       result=%s,reason=%s,updated_at=clock_timestamp()
                     WHERE command_id=%s AND state IN ('queued','sent','acknowledged','executed')
                 """, (state, json.dumps(data), str(data.get("reason", ""))[:500], cid))
+            return True
+        except ValueError:
+            LOG.warning("Invalid command result dropped topic=%s", getattr(message, "topic", "?"))
+            return True
         except Exception:
-            LOG.exception("Invalid or uncorrelated command result")
+            LOG.exception("Command result storage failed; will retry topic=%s", getattr(message, "topic", "?"))
+            return False
+
+    def apply_ai_alert(self, message):
+        """Verify signed F01-F04 alerts; return True only after safe handling."""
+        try:
+            parsed = parse_topic(message.topic)
+            if parsed.category != "alerts":
+                return True
+            key_id = (parsed.site_id, parsed.device_type, parsed.device_id)
+            device_key = derive_device_key(secret("SIGNING_SECRET"), *key_id)
+            correlation_id, ts_ms, _ = verify_envelope(
+                device_key, message.topic, message.payload,
+                getattr(message.properties, "UserProperty", []),
+            )
+            if abs(int(time.time() * 1000) - ts_ms) > 120_000:
+                raise ValueError("AI alert timestamp outside the 120-second acceptance window")
+            payload = json.loads(message.payload.decode("utf-8"))
+            if not isinstance(payload, dict):
+                raise ValueError("AI alert payload must be an object")
+            code = payload.get("alert_code")
+            source_message_id = str(payload.get("source_message_id", ""))
+            if payload.get("source") != "ai-inference-w6" or payload.get("taxonomy") != "at06-v1":
+                return True
+            if code not in {"F01", "F02", "F03", "F04"}:
+                LOG.warning("Ignoring non-AI alert code=%s topic=%s", code, message.topic)
+                return True
+            if payload.get("device_id") != parsed.device_id or not source_message_id:
+                LOG.warning("AI alert identity/source id mismatch topic=%s", message.topic)
+                return True
+            severity = payload.get("severity", "WARNING")
+            if severity not in {"CRITICAL", "HIGH", "WARNING", "INFO"}:
+                severity = "WARNING"
+            message_text = str(payload.get("message", code))[:500]
+            score = payload.get("anomaly_score")
+            if score is not None:
+                score = float(score)
+            source_time = payload.get("source_time")
+            with connection(dicts=True) as conn:
+                binding = conn.execute(
+                    "SELECT tenant_id,site_id,asset_id FROM lighting.ingestion_bindings "
+                    "WHERE field_site=%s AND device_type=%s AND device_code=%s",
+                    (parsed.site_id, parsed.device_type, parsed.device_id),
+                ).fetchone()
+                if binding is None:
+                    LOG.warning("AI alert for unregistered asset topic=%s", message.topic)
+                    return True
+                conn.execute("""
+                    INSERT INTO lighting.ai_alerts
+                      (tenant_id,site_id,asset_id,source_message_id,correlation_id,fault_code,
+                       severity,message,anomaly_score,reasons,source_time,details)
+                    VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s::timestamptz,%s)
+                    ON CONFLICT (tenant_id,site_id,asset_id,source_message_id,fault_code) DO NOTHING
+                """, (binding["tenant_id"], binding["site_id"], binding["asset_id"],
+                      source_message_id, UUID(correlation_id), code, severity, message_text, score,
+                      Jsonb(payload.get("reasons") or []), source_time, Jsonb(payload)))
+            LOG.warning("AI_ALERT_STORED code=%s device=%s source_message_id=%s",
+                        code, parsed.device_id, source_message_id)
+            return True
+        except ValueError as exc:
+            LOG.warning("Invalid/replayed AI alert dropped topic=%s reason=%s", getattr(message, "topic", "?"), exc)
+            return True
+        except Exception:
+            LOG.exception("AI alert persistence failed; will retry topic=%s", getattr(message, "topic", "?"))
+            return False
 
     def tick(self):
         for _ in range(1000):
@@ -137,7 +222,23 @@ class Dispatcher:
                 message = self.results.get_nowait()
             except queue.Empty:
                 break
-            self.apply_result(message)
+            if self.apply_result(message):
+                if message.qos > 0:
+                    self.client.ack(message.mid, message.qos)
+            else:
+                self.results.put(message)
+                break
+        for _ in range(1000):
+            try:
+                message = self.ai_alerts.get_nowait()
+            except queue.Empty:
+                break
+            if self.apply_ai_alert(message):
+                if message.qos > 0:
+                    self.client.ack(message.mid, message.qos)
+            else:
+                self.ai_alerts.put(message)
+                break
         with connection(dicts=True) as conn, conn.transaction():
             # Readback only confirms what telemetry reports; is_demo stays visible.
             conn.execute("""

@@ -125,8 +125,14 @@ class TopicAdapter:
         for name in ("brightness_pct", "is_on", "driver_fault_code"):
             if name in raw:
                 source_metrics[name] = raw[name]
+        if expected_kind == "lighting" and "is_on" not in source_metrics:
+            if isinstance(raw.get("relay_state"), bool):
+                source_metrics["is_on"] = raw["relay_state"]
         metrics = {}
         for name, value in source_metrics.items():
+            if name == "ai_features_v1":
+                metrics[name] = value
+                continue
             name = ALIASES.get(name, name)
             if name == "brightness_pct" and expected_kind == "lighting":
                 name = "dimming_pct"

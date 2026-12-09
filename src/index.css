@@ -1,13 +1,5 @@
-@font-face {
-  font-family: Inter;
-  src: url("/fonts/inter.woff2") format("woff2");
-  font-weight: 100 900;
-  font-style: normal;
-  font-display: swap;
-}
-
 :root {
-  font-family: Inter, "Segoe UI", system-ui, sans-serif;
+  font-family: "Segoe UI", system-ui, sans-serif;
   font-size: clamp(12px, 0.925926vw, 18px);
   color: #edf4ff;
   color-scheme: dark;

@@ -1,0 +1,25 @@
+AI inference tests
+python -m pytest -q
+21 passed
+
+Backend, ingestion and deployment tests
+python -m pytest tests/w5 -q
+15 passed
+
+Repository offline tests from extracted source
+PCCOM_RUN_CHARACTERIZATION=1 python -m tools.run_ci_tests tests
+Ran 285 tests
+OK
+
+Additional checks from extracted source
+JSON syntax OK
+Flake8 critical CI rules passed with zero findings.
+The C++ Safety Supervisor host test exited successfully.
+Production Web build passed TypeScript and Vite 7.3.8, with 2178 modules transformed.
+
+Docker Compose version v5.7.1
+Staging and local AI configs passed.
+Default and recovery configs accepted both LF and CRLF dotenv files.
+Both projects use independent database volumes and bind demo Web to loopback.
+The verifier uses the Web proxy to reach the authenticated Backend endpoints.
+Docker daemon and Windows execution were outside the local test environment.

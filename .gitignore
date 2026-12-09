@@ -48,3 +48,10 @@ htmlcov/
 
 # Khung provisioning chứa secret ở dạng base64 (có thể decode) — không commit.
 *.pccom-frame
+
+.staging-w6-demo/
+reports/w6-demo/
+
+reports/w6-final-demo/
+reports/w6-latency-demo/
+reports/w6-fast-demo/

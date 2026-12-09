@@ -1,0 +1,8 @@
+Synthetic lab assets. Native Mosquitto mTLS, FastAPI and PostgreSQL.
+
+AI_ALERT_STORED code=F01 device=W5_LIGHT_001 source_message_id=8ebaa557-02a9-4a0b-b717-5aef37692bdd
+AI_ALERT_STORED code=F02 device=W5_LIGHT_002 source_message_id=2971afa7-b59d-408b-b618-6a1b66f0976d
+AI_ALERT_STORED code=F03 device=W5_LED_001 source_message_id=0860c729-4e28-43a9-9a0c-2579ab76f163
+AI_ALERT_STORED code=F04 device=W5_LIGHT_001 source_message_id=8ebaa557-02a9-4a0b-b717-5aef37692bdd
+AI_ALERT_STORED code=F04 device=W5_LIGHT_002 source_message_id=2971afa7-b59d-408b-b618-6a1b66f0976d
+AI_ALERT_STORED code=F04 device=W5_LED_001 source_message_id=e995d400-7ae3-4f93-929a-2f09f8f7e1de

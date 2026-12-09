@@ -1,5 +1,7 @@
 # PCCOM · Mẫu cấu hình Technical Lead & DevOps
 
+[Chạy và kiểm thử W6-ML](W6-HUONG-DAN.md)
+
 ## Chạy thử MQTT 5 và API mTLS
 
 Chuẩn bị Linux hoặc WSL2, Docker với Compose v2, OpenSSL 3 và curl. Giải nén

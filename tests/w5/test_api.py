@@ -119,11 +119,12 @@ def test_group_results_do_not_block_publish_transaction(client, db, monkeypatch)
         headers, _, _ = build_headers(key, result_topic, body,
                                      correlation_id=json.loads(payload)["command_id"])
         dispatcher.on_message(None, None, SimpleNamespace(
-            topic=result_topic, payload=body.encode(), retain=False,
+            topic=result_topic, payload=body.encode(), retain=False, qos=1, mid=1,
             properties=SimpleNamespace(UserProperty=list(headers.items()))))
         return SimpleNamespace(wait_for_publish=lambda timeout: None, is_published=lambda: True)
 
-    dispatcher.client = SimpleNamespace(publish=publish)
+    acknowledged = []
+    dispatcher.client = SimpleNamespace(publish=publish, ack=lambda mid, qos: acknowledged.append((mid, qos)))
     dispatcher.connected.set()
     dispatcher.tick()
     dispatcher.connected.clear()
@@ -131,3 +132,4 @@ def test_group_results_do_not_block_publish_transaction(client, db, monkeypatch)
     rows = db.execute("SELECT state,sent_at,ack_at FROM lighting.staging_commands").fetchall()
     assert len(rows) == 2
     assert all(state == "executed" and sent and ack for state, sent, ack in rows)
+    assert acknowledged == [(1, 1), (1, 1)]

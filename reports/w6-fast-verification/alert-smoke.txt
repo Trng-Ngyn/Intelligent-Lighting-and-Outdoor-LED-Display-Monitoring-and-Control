@@ -1,0 +1,22 @@
+F01 PASS source_message_id=a54c9f13-995c-4a6f-8a3c-c6e01099e623
+F02 PASS source_message_id=1462b623-f7ab-4d9f-8fe3-2d07597436b3
+F03 PASS source_message_id=ace5fcc7-40c1-43b1-a137-08f7fe6b2978
+F04: waiting for the configured 180 seconds of telemetry silence.
+F04 PASS source_message_id=1ab04d01-eb3f-4a2a-887e-462529e11cac
+{
+  "environment": "isolated-demo",
+  "checks": {
+    "F01": "a54c9f13-995c-4a6f-8a3c-c6e01099e623",
+    "F02": "1462b623-f7ab-4d9f-8fe3-2d07597436b3",
+    "F03": "ace5fcc7-40c1-43b1-a137-08f7fe6b2978",
+    "F04": "1ab04d01-eb3f-4a2a-887e-462529e11cac"
+  },
+  "verified_transport": [
+    "mqtt-mtls",
+    "signed-telemetry",
+    "http-inference",
+    "signed-alert",
+    "authenticated-backend"
+  ],
+  "f04_executed": true
+}

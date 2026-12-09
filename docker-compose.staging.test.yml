@@ -1,6 +1,6 @@
 services:
   verify:
-    image: pccom-staging-api:local
+    image: ${STAGING_API_IMAGE:-pccom-staging-api:local}
     profiles: [test]
     environment:
       PGHOST: timescaledb
@@ -16,11 +16,11 @@ services:
       MQTT_KEY_FILE: /run/pki/client.key
     secrets: [db_admin,signing,operator_password]
     volumes:
-      - ./.staging/registry.json:/run/config/registry.json:ro
-      - ./.staging/pki/svc-test/ca.crt:/run/pki/ca.crt:ro
-      - ./.staging/pki/svc-test/client.crt:/run/pki/client.crt:ro
-      - ./.staging/pki/svc-test/client.key:/run/pki/client.key:ro
-      - ./.staging/pki/svc-health/client.crt:/run/health/client.crt:ro
-      - ./.staging/pki/svc-health/client.key:/run/health/client.key:ro
+      - ${STAGING_DIR:-./.staging}/registry.json:/run/config/registry.json:ro
+      - ${STAGING_DIR:-./.staging}/pki/svc-test/ca.crt:/run/pki/ca.crt:ro
+      - ${STAGING_DIR:-./.staging}/pki/svc-test/client.crt:/run/pki/client.crt:ro
+      - ${STAGING_DIR:-./.staging}/pki/svc-test/client.key:/run/pki/client.key:ro
+      - ${STAGING_DIR:-./.staging}/pki/svc-health/client.crt:/run/health/client.crt:ro
+      - ${STAGING_DIR:-./.staging}/pki/svc-health/client.key:/run/health/client.key:ro
     command: ["python","tools/staging/verify.py"]
     networks: [data]
