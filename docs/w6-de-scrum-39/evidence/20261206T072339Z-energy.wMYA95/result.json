@@ -1,0 +1,22 @@
+{
+  "mode": "energy",
+  "data": "synthetic MQTT QoS 1",
+  "topic": "telemetry/v1/SITE_01/light/LGT_NODE_001",
+  "started_at_utc": "2026-12-06T07:23:40.346299Z",
+  "finished_at_utc": "2026-12-06T07:23:40.907069Z",
+  "target_rate_msg_s": 10,
+  "target_duration_seconds": 0,
+  "expected_unique": 4,
+  "publish_queued": 4,
+  "publisher_errors": {},
+  "broker_pubacks": {
+    "Success": 4
+  },
+  "committed_unique_at_window_end": 3,
+  "observed_window_seconds": 0.307482,
+  "throughput_db_msg_s": 9.756661,
+  "committed_unique_after_drain": 4,
+  "missing_unique_after_drain": 0,
+  "end_to_end_loss_pct": 0.0,
+  "passed": true
+}
