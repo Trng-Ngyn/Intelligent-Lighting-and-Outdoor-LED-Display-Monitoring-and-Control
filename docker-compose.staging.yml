@@ -177,6 +177,25 @@ services:
       interval: 10s
       timeout: 5s
       retries: 15
+  adaptive:
+    <<: *app
+    environment:
+      SIGNING_SECRET_FILE: /run/secrets/signing
+      MQTT_HOST: mosquitto
+      MQTT_PORT: "8883"
+      MQTT_CA: /run/pki/ca.crt
+      MQTT_CERT: /run/pki/client.crt
+      MQTT_KEY: /run/pki/client.key
+      ADAPTIVE_ENTER_BRIGHTNESS: ${ADAPTIVE_ENTER_BRIGHTNESS:-100}
+      ADAPTIVE_EXIT_BRIGHTNESS: ${ADAPTIVE_EXIT_BRIGHTNESS:-0}
+    command: ["python","-m","adaptive.controller"]
+    secrets: [signing]
+    volumes:
+      - ./.staging/pki/svc-adaptive/ca.crt:/run/pki/ca.crt:ro
+      - ./.staging/pki/svc-adaptive/client.crt:/run/pki/client.crt:ro
+      - ./.staging/pki/svc-adaptive/client.key:/run/pki/client.key:ro
+    depends_on:
+      mosquitto: {condition: service_healthy}
   web:
     image: ${STAGING_WEB_IMAGE:-pccom-staging-web:local}
     build: {context: ., dockerfile: deploy/staging/Dockerfile.web}

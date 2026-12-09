@@ -12,6 +12,7 @@ COPY src/backend/ src/backend/
 COPY src/iot_protocol/ src/iot_protocol/
 COPY src/ingestion/ src/ingestion/
 COPY src/staging_api/ src/staging_api/
+COPY src/adaptive/ src/adaptive/
 COPY docs/data_contracts/001_init.sql docs/data_contracts/001_init.sql
 COPY docs/data_contracts/schemas/ docs/data_contracts/schemas/
 COPY sql/ sql/

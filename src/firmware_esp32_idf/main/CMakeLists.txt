@@ -7,5 +7,8 @@ idf_component_register(
         "pccom_telemetry.c"
         "pccom_network.c"
         "pccom_reserved.c"
+        "pccom_sensor_logic.c"
+        "pccom_sensors.c"
+        "pccom_payload.c"
     INCLUDE_DIRS "."
 )
