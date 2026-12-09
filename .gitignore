@@ -31,6 +31,10 @@ htmlcov/
 *.csr
 *.crl
 *.crt
+/.staging/
+/artifacts/
+/dist/
+.pio/
 
 # ESP-IDF/PlatformIO project sinh artifact và sdkconfig đã resolve.
 /src/firmware_esp32_idf/.pio/
