@@ -92,6 +92,14 @@ mức tích cực, chân), sửa các hằng số trên và chạy lại test ho
 | `tests/test_firmware_payload_host.py` | Parse payload, kiểm HMAC/schema/event_seq, reject buffer nhỏ, CLI không lộ secret |
 | `tests/test_w6_virtual_device.py` | Replay enter → move → exit, chỉ enter/exit thành alert |
 | `tools/verify_firmware_alert.py` | Kiểm chứng alert capture thật: HMAC/topic/schema/`event_seq` |
+| `src/adaptive/controller.py` | Cloud-side Adaptive Lighting: verify alert → policy enter/exit → DIM command đã ký |
+| `src/adaptive/__init__.py` | Package W6 Adaptive Lighting |
+| `tools/w6_vehicle_sim.py` | Giả lập bo thật: telemetry + alert đã ký qua 8883 mTLS, chờ/verify DIM command |
+| `tools/w6_mqtt_acl_check.py` | Kiểm ACL: publish own allowed, spoof denied, read isolation giữa thiết bị |
+| `tools/staging/w6_registry.py` | Sinh registry deterministic `SITE_01/LGT_NODE_001` cho Staging |
+| `tools/staging/w6_provision.py` | Preflight/khung provisioning ngoài repo; `--check` không cần WiFi |
+| `tests/test_adaptive_controller.py` | Unit test policy/command/replay cho Adaptive Lighting |
+| `docker-compose.staging.yml`, `deploy/staging/Dockerfile.api` | Thêm service `adaptive` (cert `svc-adaptive`) và copy `src/adaptive` |
 
 ## 5. Hợp đồng bản tin
 
@@ -142,11 +150,11 @@ Chạy từ gốc repo với venv sẵn có:
 & '.\.venv\Scripts\python.exe' -m unittest tests.test_sensor_logic_host tests.test_firmware_payload_host tests.test_w6_virtual_device -v
 ```
 
-Kết quả lần chạy cuối:
+Kết quả lần chạy cuối (sau khi bổ sung Adaptive Lighting + Staging E2E):
 
 ```text
-Ran 123 tests in 7.050s
-OK
+Ran 307 tests in 10.777s
+OK (skipped=25)
 ```
 
 Trong đó W6 mới:
@@ -156,6 +164,7 @@ Trong đó W6 mới:
 | `test_sensor_logic_host` (1) | raw 0xFFFF → invalid; vector lux; debounce 40ms; enter khi mask 0→khác 0; không exit khi đổi vị trí; exit khi về 0 |
 | `test_firmware_payload_host` (7) | telemetry GOOD kèm `sensors` + HMAC; DEGRADED giữ lux cuối; alert enter/exit + HMAC; `event_seq` nối tiếp; reject buffer 16 byte; tamper bị từ chối; CLI không in secret |
 | `test_w6_virtual_device` (1) | Replay enter → move vị trí → exit; chỉ 2 alert enter/exit, `event_seq` 1→2, HMAC hợp lệ |
+| `test_adaptive_controller` (13) | Policy enter/exit, parse topic, DIM command ký/verify, từ chối HMAC sai/replay, suppress lặp, rollback khi publish fail |
 
 Test compile chính source firmware bằng `g++ -std=c++17 -Wall -Wextra -Werror`,
 nên lỗi kiểu/biên dịch trong `pccom_sensor_logic.c` và `pccom_payload.c` sẽ làm
@@ -175,6 +184,88 @@ Kiểm chứng một capture alert thật (khi có bo):
 Tool chỉ in `OK code=... event_seq=... message_id=... ts_ms=...`; từ chối sai
 topic, sai `device_id`, `ts_ms` lệch User Property, HMAC sai, `event_seq` không
 nối tiếp; không in payload/secret.
+
+### 6.1 End-to-end Docker Staging (host, không cần bo)
+
+Mục tiêu: chứng minh chuỗi **firmware-identical telemetry/alert → Mosquitto 8883
+mTLS → ingestion → TimescaleDB → Adaptive Lighting → DIM command đã ký** chạy
+thật trên máy local, trước khi có bo.
+
+Các bước đã chạy:
+
+```powershell
+# 1) Registry deterministic khớp firmware: SITE_01/light/LGT_NODE_001
+& '.\.venv\Scripts\python.exe' tools\staging\w6_registry.py --out generated\w6-registry.json
+# 2) PKI/secrets/ACL (thêm svc-adaptive, cho thiết bị ghi status/alerts)
+& '.\.venv\Scripts\python.exe' tools\staging\bootstrap.py --host <LAN_IP> --registry generated\w6-registry.json
+# 3) Chỉ các service W6 cần (bỏ web vì package-lock.json thuộc nhánh FE chưa merge)
+docker compose --env-file .staging/compose.env -f docker-compose.staging.yml build api
+docker compose --env-file .staging/compose.env -f docker-compose.staging.yml up -d --wait timescaledb mosquitto
+docker compose --env-file .staging/compose.env -f docker-compose.staging.yml up --no-deps --abort-on-container-exit migrate
+docker compose --env-file .staging/compose.env -f docker-compose.staging.yml up -d --wait ingestion api adaptive
+# 4) Giả lập bo thật bằng chính cert esp32-<uuid> + device key dẫn xuất
+& '.\.venv\Scripts\python.exe' tools\w6_vehicle_sim.py `
+    --ca .staging\pki\esp32-<uuid>\ca.crt --cert .staging\pki\esp32-<uuid>\client.crt `
+    --key .staging\pki\esp32-<uuid>\client.key --secret-file .staging\secrets\signing
+```
+
+Kết quả thật (log đã rút gọn, không chứa secret):
+
+```text
+published telemetry seq=1
+published VEHICLE_ENTER event_seq=1
+PASS VEHICLE_ENTER -> DIM 100% (command_id=c8148432-...)
+published VEHICLE_EXIT event_seq=2
+PASS VEHICLE_EXIT  -> DIM 0% (command_id=5bfbdbc3-...)
+PASS W6 adaptive lighting end-to-end (MQTT 5 + mTLS + HMAC)
+```
+
+Adaptive controller log tương ứng:
+
+```text
+INFO adaptive adaptive VEHICLE_ENTER SITE_01/LGT_NODE_001 -> DIM 100% event_seq=1
+INFO adaptive adaptive VEHICLE_EXIT  SITE_01/LGT_NODE_001 -> DIM 0% event_seq=2
+```
+
+Telemetry đã vào TimescaleDB (join `lighting.assets`):
+
+```text
+  asset_code  | sequence |      source_time       | power_w | energy_register_wh | illuminance_lx | clock_quality
+--------------+----------+------------------------+---------+--------------------+----------------+---------------
+ LGT_NODE_001 |        1 | 2026-12-09 03:38:38+00 |      48 |         125.410000 |           12.5 | synced
+```
+
+Kiểm ACL thiết bị (cert `esp32-<uuid>`, publisher `svc-adaptive`):
+
+```text
+PASS publish own alerts: granted (0x00)
+PASS publish other telemetry: denied (0x87)
+PASS read isolation: own=1 other=0
+PASS W6 device ACL (own topics allowed, other device isolated)
+```
+
+Lưu ý quan trọng:
+
+- Lần chạy này dùng `--host 127.0.0.1` vì IP Wi-Fi của máy đã đổi so với lúc
+  bootstrap; cert SAN có `127.0.0.1`, còn IP LAN cũ không còn đúng. Khi có bo,
+  chạy lại `bootstrap.py` với IP LAN hiện tại để cert/registry/`STAGING_HOST`
+  khớp (`.staging/` là lab state, được phép tạo lại).
+- Firmware hiện **không subscribe** `commands/v1/.../dim` (đúng phạm vi S2), nên
+  trên bo thật DIM command sẽ được cloud tạo và ký nhưng chưa actuate. Đây là
+  giới hạn đã biết, không phải PASS phần cứng.
+- `event_seq` alert tách khỏi `sequence` telemetry; telemetry trong DB vẫn tăng
+  bình thường dù alert bị bỏ khi mất mạng.
+
+Preflight provisioning (không cần WiFi):
+
+```powershell
+& '.\.venv\Scripts\python.exe' tools\staging\w6_provision.py --check
+```
+
+```text
+READY site=SITE_01 device=LGT_NODE_001 type=light broker=192.168.1.161:8883 \
+identity=esp32-bc521bdb-... ca_bytes=1525 cert_bytes=1387 key_bytes=1704 device_key_len=32
+```
 
 ## 7. Bằng chứng build firmware
 
@@ -206,13 +297,18 @@ Staging/cert/ACL đã được duyệt.
 | H3 | Hall A3144/reed: enter, di chuyển vị trí, exit trên bo thật | NOT RUN |
 | H4 | `VEHICLE_ENTER`/`VEHICLE_EXIT` tới broker, verify HMAC/`event_seq` | NOT RUN |
 | H5 | Telemetry 10s mang `sensors`, `quality` đúng khi rút BH1750 | NOT RUN |
-| H6 | Staging mTLS 8883, CA/cert/ACL/HMAC model đã duyệt | NOT RUN |
+| H6 | Staging mTLS 8883, CA/cert/ACL/HMAC model đã duyệt | NOT RUN (cloud-side host E2E PASS; bo chưa chạy) |
 | H7 | Soak 4h: heap, stack high-water, `dropped_*`, `event_seq` không gap | NOT RUN |
 | H8 | Reconnect WiFi/MQTT, LWT `offline` retained thật | NOT RUN |
 | H9 | Đấu dây/nguồn thật khớp pinout mặc định | NOT RUN (chờ xác nhận sơ đồ) |
 
 Điều kiện mở khoá H6–H8: Tech Lead Hào xác nhận hostname/CA/client cert/ACL,
 HMAC model, MQTT5 và NTP; lab cert hết hạn `2026-12-04` cần cấp lại.
+
+Ghi chú H6: phần **cloud-side** (Mosquitto 8883 mTLS, ACL allow/deny, HMAC,
+Adaptive Lighting DIM command) đã PASS trên host bằng cert `esp32-<uuid>` thật
+trong `.staging/pki` — xem §6.1. H6 vẫn **NOT RUN** cho bo vì chưa có phần cứng
+kết nối qua LAN.
 
 ## 9. Rủi ro và câu hỏi mở
 
@@ -227,10 +323,17 @@ HMAC model, MQTT5 và NTP; lab cert hết hạn `2026-12-04` cần cấp lại.
    định có chấp nhận gap `event_seq` trong soak hay phải block/ưu tiên alert.
 5. Không có offline buffer: alert phát sinh lúc mất mạng bị mất. Cần xác nhận
    đây là hành vi mong muốn cho W6.
+6. **IP LAN thay đổi**: cert Staging chỉ có SAN của IP lúc bootstrap. Khi đổi
+   mạng/hotspot phải chạy lại `bootstrap.py` với IP hiện tại (và cập nhật
+   `STAGING_HOST`), nếu không bo sẽ không kết nối mTLS đúng.
+7. **Adaptive Lighting chỉ cloud-side**: firmware S2 không subscribe DIM nên
+   lệnh 100%/0% chưa làm thay đổi độ sáng thật. Cần task riêng (W5/S4) nếu muốn
+   actuate trên bo.
 
 ## 10. Việc tiếp theo
 
 1. Chốt pinout/số vị trí và contract alert với Hào/ML.
-2. Khi có bo + cert + Staging: chạy H1–H9, ghi
-   `docs/test_reports/FIRMWARE_W6_HARDWARE_VALIDATION.md`.
+2. Khi có bo: chạy lại `bootstrap.py` với IP LAN hiện tại, `w6_provision.py build`
+   với WiFi thật (ghi khung **ngoài repo**), flash `esp32_dev`, rồi chạy H1–H9
+   theo `docs/test_reports/FIRMWARE_W6_HARDWARE_VALIDATION.md`.
 3. Chỉ sau khi H1–H9 PASS mới đổi trạng thái W6 sang nghiệm thu.

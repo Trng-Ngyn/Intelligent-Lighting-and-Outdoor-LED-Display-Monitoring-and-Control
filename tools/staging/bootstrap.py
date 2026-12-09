@@ -69,14 +69,18 @@ def generate(host, registry, directory, demo=False):
             os.chmod(p, 0o444)
 
     certificate("server", True)
-    for identity in ("svc-ingestion", "svc-web-gateway", "svc-health"):
+    for identity in ("svc-ingestion", "svc-web-gateway", "svc-health", "svc-adaptive"):
         certificate(identity)
     acl = [
         "user svc-ingestion", "topic read telemetry/v1/#", "topic read pccom/lighting/+/+/telemetry",
         "topic read pccom/v1/+/+/+/telemetry", "topic write dlq/v1/telemetry", "",
         "user svc-health", "topic readwrite staging/health", "",
+        # Adaptive Lighting: consumes signed vehicle alerts/status, publishes DIM commands.
+        "user svc-adaptive", "topic read alerts/v1/+/+/+", "topic read status/v1/+/+/+",
+        "topic write commands/v1/+/+/+/dim", "topic read commands/v1/+/+/+/dim/result", "",
         "user svc-web-gateway", "topic read commands/v1/+/+/+/dim/result",
         "topic read pccom/lighting/+/+/result", "topic read pccom/v1/+/+/+/ack",
+        "topic read alerts/v1/+/+/+", "topic read status/v1/+/+/+",
     ]
     for a in registry["assets"]:
         dtype = "light" if a["kind"] == "lighting" else "led_display"
@@ -97,7 +101,9 @@ def generate(host, registry, directory, demo=False):
         acl += ["", "user " + identity, "topic write telemetry/v1/" + base,
                 "topic write " + legacy + "/telemetry", "topic read " + legacy + "/command",
                 "topic write " + legacy + "/result", "topic read commands/v1/" + base + "/dim",
-                "topic write commands/v1/" + base + "/dim/result"]
+                "topic write commands/v1/" + base + "/dim/result",
+                # W6: firmware publishes retained LWT status and signed vehicle alerts.
+                "topic write status/v1/" + base, "topic write alerts/v1/" + base]
         gateways.add((a["tenant_code"], a["cloud_site"], a["gateway_code"]))
     for tenant, site, gateway in gateways:
         identity = "gateway-" + hashlib.sha256((tenant + "/" + site + "/" + gateway).encode()).hexdigest()[:24]
