@@ -158,13 +158,14 @@ services:
       DEV_PASSWORD_FILE: /run/secrets/operator_password
       DEV_USERNAME: staging-operator
       DEV_USER_ID: 00000000-0000-4000-8000-000000000001
+      MFA_TOTP_SECRET_FILE: /run/secrets/mfa_totp
       SIGNING_SECRET_FILE: /run/secrets/signing
       MQTT_HOST: mosquitto
       MQTT_PORT: "8883"
       MQTT_CA: /run/pki/ca.crt
       MQTT_CERT: /run/pki/client.crt
       MQTT_KEY: /run/pki/client.key
-    secrets: [db_api,jwt,operator_password,signing]
+    secrets: [db_api,jwt,operator_password,mfa_totp,signing]
     volumes:
       - ${STAGING_DIR:-./.staging}/pki/svc-web-gateway/ca.crt:/run/pki/ca.crt:ro
       - ${STAGING_DIR:-./.staging}/pki/svc-web-gateway/client.crt:/run/pki/client.crt:ro
@@ -290,5 +291,6 @@ secrets:
   db_ingestion: {file: "${STAGING_DIR:-./.staging}/secrets/db_ingestion"}
   jwt: {file: "${STAGING_DIR:-./.staging}/secrets/jwt"}
   operator_password: {file: "${STAGING_DIR:-./.staging}/secrets/operator_password"}
+  mfa_totp: {file: "${STAGING_DIR:-./.staging}/secrets/mfa_totp"}
   signing: {file: "${STAGING_DIR:-./.staging}/secrets/signing"}
   grafana_password: {file: "${STAGING_DIR:-./.staging}/secrets/grafana_password"}

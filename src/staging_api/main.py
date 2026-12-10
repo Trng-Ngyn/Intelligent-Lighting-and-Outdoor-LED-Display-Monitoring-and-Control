@@ -14,10 +14,9 @@ from uuid import UUID, uuid4
 from fastapi import Depends, FastAPI, Header, HTTPException, Query
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
-from psycopg.types.json import Jsonb
 from sqlalchemy.engine import URL
 
-from .db import connection, scope_clause, secret
+from .db import Jsonb, connection, scope_clause, secret
 
 
 def configure_auth():
@@ -37,6 +36,7 @@ def configure_auth():
 configure_auth()
 from app.core.security import current_user, require_roles  # noqa: E402
 from app.routers import auth  # noqa: E402
+from . import admin_audit, controls_api, emergency, led_workflow  # noqa: E402
 from .dispatcher import Dispatcher  # noqa: E402
 
 dispatcher = Dispatcher()
@@ -49,8 +49,21 @@ async def lifespan(app):
     dispatcher.stop()
 
 
-app = FastAPI(title="PCCOM Staging Console", version="1.0.0", lifespan=lifespan)
-app.include_router(auth.router, prefix="/api/v1/auth", tags=["SCRUM-30 authentication"])
+app = FastAPI(
+    title="PCCOM Staging Console & Core Operations API",
+    version="1.1.0",
+    description=(
+        "Staging Core REST API implementing OpenAPI 3.0.3 multi-tier LED content approval "
+        "(Draft -> Review -> Approved -> Scheduled -> Expired), 2FA Emergency Broadcast Override "
+        "with automatic TTL expiry, RBAC, tamper-evident audit trail, and end-to-end MQTT 5 dimming."
+    ),
+    lifespan=lifespan,
+)
+app.include_router(auth.router, prefix="/api/v1/auth", tags=["Authentication"])
+app.include_router(controls_api.router, prefix="/api/v1", tags=["Assets & Lighting Controls"])
+app.include_router(led_workflow.router, prefix="/api/v1", tags=["LED Content & Approval Workflow"])
+app.include_router(emergency.router, prefix="/api/v1", tags=["Emergency Broadcast Override"])
+app.include_router(admin_audit.router, prefix="/api/v1", tags=["Administration & Audit"])
 
 
 @app.get("/health")
@@ -69,6 +82,15 @@ def metrics():
         """).fetchone()
         receipts = conn.execute("SELECT count(*) FROM lighting.ingestion_receipts").fetchone()[0]
         dlq = conn.execute("SELECT count(*) FROM lighting.ingestion_dlq").fetchone()[0]
+        led_scheduled = conn.execute(
+            "SELECT count(*) FROM lighting.led_contents WHERE status IN ('scheduled','active')"
+        ).fetchone()[0]
+        emergency_active = conn.execute(
+            "SELECT count(*) FROM lighting.emergency_broadcasts WHERE status='active' AND expires_at>clock_timestamp()"
+        ).fetchone()[0]
+        led_cmds_pending = conn.execute(
+            "SELECT count(*) FROM lighting.led_commands WHERE state IN ('queued','sent','acknowledged')"
+        ).fetchone()[0]
     body = (
         "# TYPE pccom_mqtt_connected gauge\npccom_mqtt_connected "
         + str(int(dispatcher.connected.is_set())) + "\n"
@@ -76,6 +98,9 @@ def metrics():
         + "# TYPE pccom_commands_pending gauge\npccom_commands_pending " + str(pending) + "\n"
         + "# TYPE pccom_receipts_total gauge\npccom_receipts_total " + str(receipts) + "\n"
         + "# TYPE pccom_dlq_total gauge\npccom_dlq_total " + str(dlq) + "\n"
+        + "# TYPE pccom_led_contents_scheduled gauge\npccom_led_contents_scheduled " + str(led_scheduled) + "\n"
+        + "# TYPE pccom_emergency_broadcasts_active gauge\npccom_emergency_broadcasts_active " + str(emergency_active) + "\n"
+        + "# TYPE pccom_led_commands_pending gauge\npccom_led_commands_pending " + str(led_cmds_pending) + "\n"
     )
     return Response(body, media_type="text/plain; version=0.0.4")
 

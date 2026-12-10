@@ -99,6 +99,26 @@ def command_result_topic(site_id: str, device_type: str, device_id: str) -> str:
     return f"{command_dim_topic(site_id, device_type, device_id)}/result"
 
 
+def command_led_content_topic(site_id: str, device_id: str) -> str:
+    """Topic phân phối/thu hồi manifest playlist LED (Cloud -> LED player)."""
+    return f"{_prefix('commands', site_id, 'led_display', device_id)}/content"
+
+
+def command_led_content_result_topic(site_id: str, device_id: str) -> str:
+    """Topic phản hồi trạng thái phân phối/kích hoạt manifest LED."""
+    return f"{command_led_content_topic(site_id, device_id)}/result"
+
+
+def command_led_emergency_topic(site_id: str, device_id: str) -> str:
+    """Topic phát/hủy Emergency Broadcast Override cho màn hình LED."""
+    return f"{_prefix('commands', site_id, 'led_display', device_id)}/emergency"
+
+
+def command_led_emergency_result_topic(site_id: str, device_id: str) -> str:
+    """Topic phản hồi trạng thái ghi đè/khôi phục Emergency Broadcast."""
+    return f"{command_led_emergency_topic(site_id, device_id)}/result"
+
+
 def status_topic(site_id: str, device_type: str, device_id: str) -> str:
     """Topic trạng thái online/offline (retained, QoS 1, có LWT)."""
     return _prefix("status", site_id, device_type, device_id)
@@ -136,6 +156,16 @@ def command_dim_wildcard() -> str:
 def command_result_wildcard() -> str:
     """Wildcard Cloud dùng để nhận phản hồi lệnh của mọi thiết bị."""
     return f"commands/{TOPIC_VERSION}/+/+/+/dim/result"
+
+
+def command_led_content_result_wildcard() -> str:
+    """Wildcard Cloud dùng để nhận phản hồi phân phối nội dung màn hình LED."""
+    return f"commands/{TOPIC_VERSION}/+/led_display/+/content/result"
+
+
+def command_led_emergency_result_wildcard() -> str:
+    """Wildcard Cloud dùng để nhận phản hồi Emergency Broadcast màn hình LED."""
+    return f"commands/{TOPIC_VERSION}/+/led_display/+/emergency/result"
 
 
 @dataclass(frozen=True)
@@ -190,6 +220,14 @@ def parse_topic(topic: str) -> ParsedTopic:
         category = "command"
     elif len(parts) == 7 and parts[5] == "dim" and parts[6] == "result":
         category = "command_result"
+    elif device_type == "led_display" and len(parts) == 6 and parts[5] == "content":
+        category = "led_content_command"
+    elif device_type == "led_display" and len(parts) == 7 and parts[5] == "content" and parts[6] == "result":
+        category = "led_content_result"
+    elif device_type == "led_display" and len(parts) == 6 and parts[5] == "emergency":
+        category = "led_emergency_command"
+    elif device_type == "led_display" and len(parts) == 7 and parts[5] == "emergency" and parts[6] == "result":
+        category = "led_emergency_result"
     else:
         raise TopicError(f"Topic commands không hợp lệ: {topic!r}")
 
