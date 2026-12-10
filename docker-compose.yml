@@ -1,12 +1,10 @@
 services:
   w5-ml-inference:
-    build: .
-    container_name: w5-ml-inference
+    image: ${W5_ML_IMAGE:-w5-ml-inference:w5}
+    build:
+      context: .
+      dockerfile: Dockerfile
     ports:
-      - "8000:8000"
+      - "127.0.0.1:${W5_ML_PORT:-8000}:8000"
     restart: unless-stopped
-    healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
-      interval: 30s
-      timeout: 5s
-      retries: 3
+    init: true
