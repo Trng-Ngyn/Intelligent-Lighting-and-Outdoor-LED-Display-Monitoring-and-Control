@@ -1,19 +1,38 @@
-
 import hashlib
+import hmac
+import sys
 import uuid
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 
-from fastapi import APIRouter, HTTPException, status, Depends, Response
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
+from jose import JWTError, jwt
 from pydantic import BaseModel, Field
-from jose import jwt, JWTError
+
+SRC_ROOT = Path(__file__).resolve().parents[3]
+if str(SRC_ROOT) not in sys.path:
+    sys.path.insert(0, str(SRC_ROOT))
 
 from app.core.config import settings
-from app.core.security import create_token, current_user
+from app.core.security import ALLOWED_ROLES, create_token, current_user
 from app.db import (
     create_auth_session,
     get_auth_session,
-    rotate_auth_session,
+    get_user_by_id,
+    get_user_by_username,
+    get_user_roles,
     revoke_auth_session,
+    rotate_auth_session,
+    upsert_user_mfa,
+)
+from staging_api.security_utils import (
+    bootstrap_mfa_secret,
+    build_otpauth_uri,
+    generate_totp_secret,
+    hash_password,
+    permissions_for_roles,
+    verify_password,
+    verify_totp,
 )
 
 router = APIRouter()
@@ -27,6 +46,10 @@ class LoginRequest(BaseModel):
 
 class RefreshRequest(BaseModel):
     refresh_token: str
+
+
+class MfaVerifyRequest(BaseModel):
+    mfa_code: str = Field(min_length=6, max_length=12)
 
 
 def _token_hash(token: str) -> str:
@@ -52,22 +75,62 @@ def _decode_refresh_token(token: str) -> dict:
         )
 
 
+async def _parse_login_body(request: Request) -> LoginRequest:
+    content_type = (request.headers.get("content-type") or "").lower()
+    if "application/x-www-form-urlencoded" in content_type or "multipart/form-data" in content_type:
+        form = await request.form()
+        data = {
+            "username": str(form.get("username", "")),
+            "password": str(form.get("password", "")),
+            "mfa_code": form.get("mfa_code"),
+        }
+    else:
+        try:
+            data = await request.json()
+        except Exception:
+            raise HTTPException(status_code=422, detail="Body đăng nhập không hợp lệ")
+    if not isinstance(data, dict):
+        raise HTTPException(status_code=422, detail="Body đăng nhập phải là JSON object")
+    try:
+        return LoginRequest(**data)
+    except Exception as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
+
+
 @router.post("/login")
-def login(body: LoginRequest):
-    if (
-        body.username != settings.dev_username
-        or body.password != settings.dev_password
+async def login(request: Request):
+    body = await _parse_login_body(request)
+
+    user_id: str | None = None
+    roles: list[str] = []
+
+    db_user = get_user_by_username(body.username)
+    if db_user is not None:
+        if not db_user.get("is_active") or not verify_password(body.password, db_user["password_hash"]):
+            raise HTTPException(status_code=401, detail="Sai tài khoản hoặc mật khẩu")
+        if body.mfa_code and db_user.get("mfa_secret"):
+            if not verify_totp(db_user["mfa_secret"], body.mfa_code):
+                raise HTTPException(status_code=401, detail="Mã xác thực 2 lớp (MFA) không đúng")
+        user_id = str(db_user["user_id"])
+        db_roles = [r for r in get_user_roles(user_id) if r in ALLOWED_ROLES]
+        roles = db_roles
+    elif (
+        hmac.compare_digest(body.username, settings.dev_username)
+        and hmac.compare_digest(body.password, settings.dev_password)
     ):
+        user_id = settings.dev_user_id
+        db_roles = [r for r in get_user_roles(user_id) if r in ALLOWED_ROLES]
+        default_roles = [
+            role.strip()
+            for role in settings.dev_roles.split(",")
+            if role.strip() in ALLOWED_ROLES
+        ]
+        roles = sorted(set(db_roles) | set(default_roles))
+    else:
         raise HTTPException(
             status_code=401,
             detail="Sai tài khoản hoặc mật khẩu",
         )
-
-    roles = [
-        role.strip()
-        for role in settings.dev_roles.split(",")
-        if role.strip()
-    ]
 
     session_id = str(uuid.uuid4())
 
@@ -76,7 +139,7 @@ def login(body: LoginRequest):
     expires_at = datetime.now(timezone.utc) + refresh_expires
 
     access = create_token(
-        settings.dev_user_id,
+        user_id,
         roles,
         "access",
         access_expires,
@@ -84,7 +147,7 @@ def login(body: LoginRequest):
     )
 
     refresh = create_token(
-        settings.dev_user_id,
+        user_id,
         roles,
         "refresh",
         refresh_expires,
@@ -93,7 +156,7 @@ def login(body: LoginRequest):
 
     create_auth_session(
         session_id,
-        settings.dev_user_id,
+        user_id,
         roles,
         _token_hash(refresh),
         expires_at,
@@ -207,4 +270,52 @@ def logout(body: RefreshRequest):
 
 @router.get("/me")
 def me(user: dict = Depends(current_user)):
-    return user
+    db_user = get_user_by_id(user["user_id"])
+    has_bootstrap_mfa = (
+        user["user_id"] == settings.dev_user_id and bool(bootstrap_mfa_secret())
+    )
+    return {
+        "user_id": user["user_id"],
+        "username": db_user["username"] if db_user else settings.dev_username,
+        "display_name": db_user["display_name"] if db_user else settings.dev_username,
+        "roles": user["roles"],
+        "permissions": permissions_for_roles(user["roles"]),
+        "mfa_enabled": bool((db_user and db_user.get("mfa_enabled")) or has_bootstrap_mfa),
+        "session_id": user["session_id"],
+    }
+
+
+@router.post("/mfa/enroll")
+def enroll_mfa(user: dict = Depends(current_user)):
+    """Provision a new RFC 6238 TOTP secret for the authenticated user."""
+    db_user = get_user_by_id(user["user_id"])
+    username = db_user["username"] if db_user else settings.dev_username
+    display_name = db_user["display_name"] if db_user else settings.dev_username
+    pwd_hash = db_user["password_hash"] if db_user else hash_password(settings.dev_password)
+    secret_b32 = generate_totp_secret()
+    upsert_user_mfa(user["user_id"], username, display_name, pwd_hash, secret_b32, False)
+    return {
+        "user_id": user["user_id"],
+        "mfa_secret": secret_b32,
+        "otpauth_uri": build_otpauth_uri(secret_b32, username),
+        "mfa_enabled": False,
+        "message": "Quét mã QR hoặc nhập secret vào ứng dụng Authenticator, sau đó gọi /api/v1/auth/mfa/verify để kích hoạt.",
+    }
+
+
+@router.post("/mfa/verify")
+def verify_and_enable_mfa(body: MfaVerifyRequest, user: dict = Depends(current_user)):
+    """Confirm a live 6-digit TOTP code and activate 2FA on the account."""
+    db_user = get_user_by_id(user["user_id"])
+    secret_b32 = db_user.get("mfa_secret") if db_user else None
+    if not secret_b32 and user["user_id"] == settings.dev_user_id:
+        secret_b32 = bootstrap_mfa_secret()
+    if not secret_b32:
+        raise HTTPException(status_code=400, detail="Tài khoản chưa đăng ký secret MFA; hãy gọi /mfa/enroll trước")
+    if not verify_totp(secret_b32, body.mfa_code):
+        raise HTTPException(status_code=401, detail="Mã TOTP không hợp lệ hoặc đã hết hạn")
+    username = db_user["username"] if db_user else settings.dev_username
+    display_name = db_user["display_name"] if db_user else settings.dev_username
+    pwd_hash = db_user["password_hash"] if db_user else hash_password(settings.dev_password)
+    upsert_user_mfa(user["user_id"], username, display_name, pwd_hash, secret_b32, True)
+    return {"user_id": user["user_id"], "mfa_enabled": True, "verified": True}
