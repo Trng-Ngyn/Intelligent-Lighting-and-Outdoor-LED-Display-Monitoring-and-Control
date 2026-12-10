@@ -1,58 +1,39 @@
+from .schemas import SensorSample
 
-def classify(sample):
-    """
-    Phan loai loi F01-F04 theo quy tac baseline.
-    Cac nguong can duoc kiem chung bang du lieu thuc te.
-    """
 
-    reasons = []
-    code = None
-    name = "Normal"
+def classify(sample: SensorSample) -> tuple[str | None, str, list[str]]:
+    temperatures = (sample.driver_temp_c, sample.led_temp_c)
+    if any(temp is not None and temp > 80 for temp in temperatures):
+        return "F01", "Qua nhiet Driver/LED", [
+            f"Driver={sample.driver_temp_c} C, LED={sample.led_temp_c} C, nguong 80 C"
+        ]
 
-    # F01: Qua nhiet Driver hoac LED
-    if sample.driver_temp_c > 80 or sample.led_temp_c > 80:
-        code = "F01"
-        name = "Qua nhiet Driver/LED"
+    electrical_reasons = []
+    if not 198 <= sample.voltage_v <= 242:
+        electrical_reasons.append(f"Dien ap {sample.voltage_v:g} V ngoai dai 198-242 V")
+    # Allow for floating point rounding at the exact deviation limits.
+    if sample.current_baseline_a is not None:
+        current_ratio = sample.current_a / sample.current_baseline_a
+        if current_ratio > 1.25 + 1e-12:
+            electrical_reasons.append(
+                f"Dong {sample.current_a:g} A vuot 125% moc {sample.current_baseline_a:g} A"
+            )
+    if sample.power_baseline_w is not None:
+        power_drift = abs(sample.power_w / sample.power_baseline_w - 1)
+        if power_drift > 0.20 + 1e-12:
+            electrical_reasons.append(
+                f"Cong suat {sample.power_w:g} W lech tren 20% so voi "
+                f"{sample.power_baseline_w:g} W"
+            )
+    if electrical_reasons:
+        return "F02", "Bat thuong dien nang", electrical_reasons
 
-        reasons.append(
-            f"Driver={sample.driver_temp_c}°C, "
-            f"LED={sample.led_temp_c}°C, vuot nguong 80°C"
-        )
+    if sample.lumen_pct is not None and sample.lumen_pct < 80:
+        return "F03", "Suy giam quang thong", [f"Lumen con {sample.lumen_pct:g}%"]
 
-    # F02: Bat thuong dien ap hoac dong dien
-    elif (
-        sample.voltage_v < 198
-        or sample.voltage_v > 242
-        or sample.current_a > 0.30
-    ):
-        code = "F02"
-        name = "Bat thuong dien nang"
+    if sample.display_sync_ok is False or (sample.sync_error_count or 0) > 0:
+        return "F04", "Mat dong bo hien thi", [
+            f"Display sync={sample.display_sync_ok}, Sync errors={sample.sync_error_count}"
+        ]
 
-        reasons.append(
-            f"Voltage={sample.voltage_v}V, "
-            f"Current={sample.current_a}A"
-        )
-
-    # F03: Suy giam quang thong
-    elif sample.lumen_pct < 80:
-        code = "F03"
-        name = "Suy giam quang thong"
-
-        reasons.append(
-            f"Lumen con {sample.lumen_pct}%"
-        )
-
-    # F04: Mat dong bo hien thi
-    elif (
-        not sample.display_sync_ok
-        or sample.sync_error_count > 0
-    ):
-        code = "F04"
-        name = "Mat dong bo hien thi"
-
-        reasons.append(
-            f"Display sync={sample.display_sync_ok}, "
-            f"Sync errors={sample.sync_error_count}"
-        )
-
-    return code, name, reasons
+    return None, "Normal", []
