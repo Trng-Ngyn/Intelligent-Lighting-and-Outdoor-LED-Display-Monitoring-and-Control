@@ -1,0 +1,44 @@
+ Container w6-tl-ingestion-run-78d1670ceaf1 Creating 
+ Container w6-tl-ingestion-run-78d1670ceaf1 Created 
+{
+  "data": "synthetic fixture",
+  "raw_matches_manifest": true,
+  "buckets": [
+    {
+      "granularity": "hourly",
+      "bucket_utc": "2026-12-03T01:00:00.000001Z",
+      "expected_wh": 25,
+      "actual_wh": "25.000000",
+      "match": true
+    },
+    {
+      "granularity": "hourly",
+      "bucket_utc": "2026-12-03T02:00:00.000001Z",
+      "expected_wh": 5,
+      "actual_wh": "5.000000",
+      "match": true
+    },
+    {
+      "granularity": "hourly",
+      "bucket_utc": "2026-12-04T01:00:00.000001Z",
+      "expected_wh": 6,
+      "actual_wh": "6.000000",
+      "match": true
+    },
+    {
+      "granularity": "daily",
+      "bucket_utc": "2026-12-03T00:00:00.000001Z",
+      "expected_wh": 30,
+      "actual_wh": "30.000000",
+      "match": true
+    },
+    {
+      "granularity": "daily",
+      "bucket_utc": "2026-12-04T00:00:00.000001Z",
+      "expected_wh": 6,
+      "actual_wh": "6.000000",
+      "match": true
+    }
+  ],
+  "passed": true
+}

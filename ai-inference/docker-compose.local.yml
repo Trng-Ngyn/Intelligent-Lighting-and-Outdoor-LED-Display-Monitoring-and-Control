@@ -1,0 +1,21 @@
+# Standalone local smoke/performance test. Not the shared Staging deployment.
+services:
+  ai-inference:
+    image: pccom-ai-inference:w6-local
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    init: true
+    ports:
+      - "127.0.0.1:18000:8000"
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request,json; d=json.load(urllib.request.urlopen('http://localhost:8000/health',timeout=8)); assert d['status']=='ok', d"
+      interval: 20s
+      timeout: 10s
+      retries: 10
+      start_period: 120s

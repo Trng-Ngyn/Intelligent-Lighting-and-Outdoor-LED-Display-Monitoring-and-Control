@@ -1,0 +1,92 @@
+{
+  "recorded_at": "2026-12-06T17:18:24.885849+00:00",
+  "environment": "local-native",
+  "revision": "",
+  "taxonomy": "at06-v1",
+  "dataset": "at06_demo.csv",
+  "dataset_kind": "demo",
+  "dataset_sha256": "894b49df69fd7a09a077e933639c7b4541a2d532e8a35442e2901d72c4f2cc6d",
+  "total_samples": 500,
+  "model_feature_samples": 500,
+  "model_signal_count": 500,
+  "model_signal_on_normal_labels": 100,
+  "binary_anomaly_metrics": {
+    "accuracy": 1.0,
+    "precision": 1.0,
+    "recall": 1.0,
+    "f1": 1.0,
+    "false_positive_rate": 0.0,
+    "tp": 400,
+    "fp": 0,
+    "tn": 100,
+    "fn": 0
+  },
+  "fault_code_exact_accuracy": 1.0,
+  "per_class": {
+    "NORMAL": {
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "support": 100
+    },
+    "F01": {
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "support": 100
+    },
+    "F02": {
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "support": 100
+    },
+    "F03": {
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "support": 100
+    },
+    "F04": {
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "support": 100
+    }
+  },
+  "latency": {
+    "batch_size": 50,
+    "batches_measured": 10,
+    "mean_ms": 32.06622139996398,
+    "p50_ms": 31.629177000013442,
+    "p95_ms": 37.68563099993116,
+    "p99_ms": 37.68563099993116,
+    "max_ms": 37.68563099993116,
+    "batches_over_or_equal_150ms": 0,
+    "over_limit_batch_numbers": [],
+    "batch_times_ms": [
+      31.699,
+      31.126,
+      34.734,
+      37.686,
+      29.518,
+      31.629,
+      28.834,
+      29.202,
+      34.204,
+      32.032
+    ],
+    "warmup_times_ms": [
+      199.553,
+      37.994,
+      37.069
+    ],
+    "partial_batch_excluded_from_latency": 0
+  },
+  "targets": {
+    "each_batch_of_50_under_150_ms": true,
+    "binary_accuracy_above_90_percent": true,
+    "exact_code_accuracy_above_90_percent": true,
+    "normal_and_all_four_faults_present": true
+  }
+}

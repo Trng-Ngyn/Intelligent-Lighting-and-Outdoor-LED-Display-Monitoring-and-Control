@@ -1,9 +1,11 @@
 import math
 
-from pydantic import AliasChoices, BaseModel, Field, FiniteFloat, model_validator
+from pydantic import AliasChoices, BaseModel, ConfigDict, Field, FiniteFloat, model_validator
 
 
 class SensorSample(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     device_id: str | None = Field(default=None, min_length=1)
     power_w: FiniteFloat = Field(ge=0, validation_alias=AliasChoices("power_w", "W"))
     voltage_v: FiniteFloat = Field(ge=0, validation_alias=AliasChoices("voltage_v", "V"))
@@ -37,6 +39,8 @@ class SensorSample(BaseModel):
 
 
 class PredictRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     batch: list[SensorSample] = Field(
         min_length=1, max_length=500,
         examples=[[{"device_id": "LED-001", "W": 48, "V": 220, "A": 0.42, "Temp": 85, "Lux": 950}]],

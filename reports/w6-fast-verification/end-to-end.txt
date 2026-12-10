@@ -1,0 +1,66 @@
+Test runtime <demo-workdir>
+Generated runtime files in <demo-workdir>/stage. Keep .staging out of Git.
+{"migrated": true, "registered_assets": 3}
+PostgreSQL 17 / TimescaleDB 2.32.0 schema and role migration PASS
+nginx: the configuration file <demo-workdir>/nginx.conf syntax is ok
+nginx: configuration file <demo-workdir>/nginx.conf test is successful
+Nginx health and protected alert route PASS
+Waiting for full F04 acceptance before the first batch-50 prediction.
+HTTP batch-50 gate result 0, including the first prediction after F04.
+# W6 API evaluation
+
+- Environment — native-optimized-forest-demo
+- Taxonomy — at06-v1
+- Dataset — at06_demo.csv (demo)
+- Samples — 500 (500 with model features)
+- Generic model signals on NORMAL labels — 100
+- Binary accuracy / precision / recall — 100.00% / 100.00% / 100.00%
+- Exact fault-code accuracy — 100.00%
+- Full batches of 50 — 10
+- P95 / P99 / max — 15.09 / 15.09 / 15.09 ms
+- Batches at or above 150 ms — 0
+- First measured prediction — 15.09 ms
+
+| Label | Support | Precision | Recall | F1 |
+|---|---:|---:|---:|---:|
+| NORMAL | 100 | 100.00% | 100.00% | 100.00% |
+| F01 | 100 | 100.00% | 100.00% | 100.00% |
+| F02 | 100 | 100.00% | 100.00% | 100.00% |
+| F03 | 100 | 100.00% | 100.00% | 100.00% |
+| F04 | 100 | 100.00% | 100.00% | 100.00% |
+
+- Readiness GET before predictions — 2.04 ms
+
+- Max inference time reported by AI — 11.88 ms
+- Max time inside the API — 14.27 ms
+- HTTP connection reuse requested
+
+Demo data validates the packaged flow under test conditions.
+
+
+F01 PASS source_message_id=a54c9f13-995c-4a6f-8a3c-c6e01099e623
+F02 PASS source_message_id=1462b623-f7ab-4d9f-8fe3-2d07597436b3
+F03 PASS source_message_id=ace5fcc7-40c1-43b1-a137-08f7fe6b2978
+F04: waiting for the configured 180 seconds of telemetry silence.
+F04 PASS source_message_id=1ab04d01-eb3f-4a2a-887e-462529e11cac
+{
+  "environment": "isolated-demo",
+  "checks": {
+    "F01": "a54c9f13-995c-4a6f-8a3c-c6e01099e623",
+    "F02": "1462b623-f7ab-4d9f-8fe3-2d07597436b3",
+    "F03": "ace5fcc7-40c1-43b1-a137-08f7fe6b2978",
+    "F04": "1ab04d01-eb3f-4a2a-887e-462529e11cac"
+  },
+  "verified_transport": [
+    "mqtt-mtls",
+    "signed-telemetry",
+    "http-inference",
+    "signed-alert",
+    "authenticated-backend"
+  ],
+  "f04_executed": true
+}
+
+Ingestion persisted lighting and LED rows: [3, 63]
+Chromium login through Nginx and rendered F01–F04 PASS
+FULL NATIVE ACCEPTANCE PASS

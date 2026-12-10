@@ -1,0 +1,116 @@
+{
+  "recorded_at": "2026-12-06T19:01:26.183980+00:00",
+  "environment": "native-keepalive",
+  "revision": "",
+  "taxonomy": "at06-v1",
+  "dataset": "at06_demo.csv",
+  "dataset_kind": "demo",
+  "dataset_sha256": "894b49df69fd7a09a077e933639c7b4541a2d532e8a35442e2901d72c4f2cc6d",
+  "total_samples": 500,
+  "model_feature_samples": 500,
+  "model_signal_count": 500,
+  "model_signal_on_normal_labels": 100,
+  "binary_anomaly_metrics": {
+    "accuracy": 1.0,
+    "precision": 1.0,
+    "recall": 1.0,
+    "f1": 1.0,
+    "false_positive_rate": 0.0,
+    "tp": 400,
+    "fp": 0,
+    "tn": 100,
+    "fn": 0
+  },
+  "fault_code_exact_accuracy": 1.0,
+  "per_class": {
+    "NORMAL": {
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "support": 100
+    },
+    "F01": {
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "support": 100
+    },
+    "F02": {
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "support": 100
+    },
+    "F03": {
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "support": 100
+    },
+    "F04": {
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "support": 100
+    }
+  },
+  "latency": {
+    "batch_size": 50,
+    "batches_measured": 10,
+    "mean_ms": 32.83045510008833,
+    "p50_ms": 28.882596000130434,
+    "p95_ms": 47.6202860002104,
+    "p99_ms": 47.6202860002104,
+    "max_ms": 47.6202860002104,
+    "batches_over_or_equal_150ms": 0,
+    "over_limit_batch_numbers": [],
+    "batch_times_ms": [
+      47.62,
+      36.34,
+      30.044,
+      28.88,
+      28.883,
+      26.72,
+      42.475,
+      32.723,
+      27.317,
+      27.303
+    ],
+    "inference_times_ms": [
+      41.938,
+      31.01,
+      24.758,
+      23.583,
+      24.497,
+      22.772,
+      38.015,
+      27.853,
+      22.788,
+      22.679
+    ],
+    "max_inference_ms": 41.938,
+    "api_times_ms": [
+      45.032,
+      33.772,
+      28.079,
+      26.762,
+      27.162,
+      25.331,
+      40.494,
+      30.886,
+      25.466,
+      25.486
+    ],
+    "max_api_ms": 45.032,
+    "reuse_connection_requested": true,
+    "readiness_ms": 11.451,
+    "warmup_times_ms": [],
+    "partial_batch_excluded_from_latency": 0
+  },
+  "targets": {
+    "each_batch_of_50_under_150_ms": true,
+    "binary_accuracy_above_90_percent": true,
+    "exact_code_accuracy_above_90_percent": true,
+    "normal_and_all_four_faults_present": true
+  }
+}

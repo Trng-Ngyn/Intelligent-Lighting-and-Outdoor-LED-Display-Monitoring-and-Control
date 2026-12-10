@@ -1,0 +1,31 @@
+{
+  "dataset": "W3-ML_starter_project/W3-ML/data/labeled/pilot_50_led_labeled.csv",
+  "rows": 16800,
+  "correct_primary_fault_code": 16800,
+  "mismatches": 0,
+  "primary_fault_code_rule_match_rate": 1.0,
+  "per_fault": {
+    "NORMAL": {
+      "support": 14529,
+      "correct": 14529
+    },
+    "F01": {
+      "support": 74,
+      "correct": 74
+    },
+    "F02": {
+      "support": 2048,
+      "correct": 2048
+    },
+    "F03": {
+      "support": 101,
+      "correct": 101
+    },
+    "F04": {
+      "support": 48,
+      "correct": 48
+    }
+  },
+  "mismatch_examples": [],
+  "limitation": "The bundled W3 CSV is synthetic and its rule-derived labels use the same provisional taxonomy. This is a reproducibility check, not independent AI model accuracy or real Pilot validation."
+}

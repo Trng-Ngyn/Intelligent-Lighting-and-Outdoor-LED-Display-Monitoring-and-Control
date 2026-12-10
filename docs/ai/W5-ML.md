@@ -73,8 +73,8 @@ Tạo môi trường Python trong thư mục gốc và chạy bộ kiểm thử.
 
 ```powershell
 py -3.12 -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -r requirements-dev.txt
-.\.venv\Scripts\python.exe -m pytest -q
+.\.venv\Scripts\python.exe -m pip install -r requirements-w5-inference.txt httpx==0.28.1
+.\.venv\Scripts\python.exe -m unittest discover -s tests/w5_inference -v
 ```
 
 Nếu đã chạy Docker, mở terminal thứ hai và chạy lệnh kiểm tra HTTP bên dưới.
@@ -96,9 +96,9 @@ nhất quán của API trên dữ liệu mô phỏng. Số đo độ trễ phụ
 
 | Hạng mục | Kết quả |
 | --- | --- |
-| Bộ kiểm thử Python | 97 bài đạt |
-| Image Linux/amd64 | 324.754.944 byte giải nén + 115.514.285 byte nén = 440.269.229 byte |
-| 336 request HTTP chạy từ image mới, 50 mẫu mỗi request | p95 10,93 ms · lớn nhất 14,32 ms |
+| Bộ kiểm thử API và độ trễ riêng của W5 | 7 bài đạt |
+| Image Linux/amd64 | 324.754.944 byte giải nén + 115.515.393 byte nén = 440.270.337 byte |
+| 336 request HTTP chạy từ image mới, 50 mẫu mỗi request | p95 10,77 ms · lớn nhất 22,23 ms |
 | F01 trên dữ liệu mô phỏng W3 | 74/74 đúng · precision 100% · recall 100% |
 | F02 trên dữ liệu mô phỏng W3 | 2.048/2.048 đúng · precision 100% · recall 100% |
 

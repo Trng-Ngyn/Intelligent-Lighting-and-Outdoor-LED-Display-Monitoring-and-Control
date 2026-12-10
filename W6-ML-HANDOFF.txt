@@ -1,0 +1,7 @@
+W6-ML — PCCOM
+
+Trên Windows, giải nén ZIP vào thư mục mới và mở Docker Desktop.
+Mở CMD trong thư mục đã giải nén và chạy .\RUN-W6.cmd để kiểm tra đủ F01–F04.
+Web demo Windows mặc định ở http://127.0.0.1:18086/alarms.
+Xem W6-HUONG-DAN.md để biết cách mở Web, xem log hoặc chạy trên Linux.
+Xem reports/w6_validation_status.md để đối chiếu kết quả và phần cần nghiệm thu ở Staging.

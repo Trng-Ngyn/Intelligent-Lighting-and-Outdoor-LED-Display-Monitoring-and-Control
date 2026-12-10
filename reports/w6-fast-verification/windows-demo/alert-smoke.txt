@@ -1,0 +1,24 @@
+ Container pccom-w6-fast-demo-verify-w6-run-5ec70b4d48d7 Creating 
+ Container pccom-w6-fast-demo-verify-w6-run-5ec70b4d48d7 Created 
+F01 PASS source_message_id=e23df596-5300-4649-a9bb-c3232c52d8f3
+F02 PASS source_message_id=5b9a595e-67fe-4e08-8b42-76509f137132
+F03 PASS source_message_id=7f3f2a0c-ca2d-4312-8258-93bde4eaea02
+F04: waiting for the configured 180 seconds of telemetry silence.
+F04 PASS source_message_id=7d6756a9-5fbb-4caa-87fa-14fd57363f35
+{
+  "environment": "isolated-demo",
+  "checks": {
+    "F01": "e23df596-5300-4649-a9bb-c3232c52d8f3",
+    "F02": "5b9a595e-67fe-4e08-8b42-76509f137132",
+    "F03": "7f3f2a0c-ca2d-4312-8258-93bde4eaea02",
+    "F04": "7d6756a9-5fbb-4caa-87fa-14fd57363f35"
+  },
+  "verified_transport": [
+    "mqtt-mtls",
+    "signed-telemetry",
+    "http-inference",
+    "signed-alert",
+    "authenticated-backend"
+  ],
+  "f04_executed": true
+}

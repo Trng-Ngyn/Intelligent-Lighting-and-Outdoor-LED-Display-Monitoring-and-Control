@@ -616,3 +616,17 @@
     .media-art:not(.media-art--preview) { min-height: 7.5rem; }
   }
 }
+
+/* W6 – live AI alert feed from the Staging Backend API */
+.ai-live-panel { margin: 0 0 1.25rem; }
+.ai-live-heading { align-items: flex-start; gap: 1rem; }
+.ai-live-heading h2 { margin: 0 0 .35rem; }
+.ai-live-heading p { margin: 0; font-size: .84rem; }
+.ai-live-login { display: grid; grid-template-columns: minmax(180px,1fr) minmax(180px,1fr) auto; gap: .8rem; align-items: end; margin: 1rem 0; }
+.ai-live-login label { display: grid; gap: .35rem; font-size: .84rem; color: var(--text-muted, #667085); }
+.ai-live-login input { min-width: 0; border: 1px solid var(--border, #d9dee7); border-radius: 8px; padding: .65rem .75rem; color: inherit; background: var(--surface, #fff); font: inherit; }
+.ai-live-toolbar { display: flex; justify-content: space-between; align-items: center; gap: 1rem; margin: 1rem 0; }
+.ai-live-error { color: #b42318; background: #fff1f0; border: 1px solid #fecdca; border-radius: 8px; padding: .65rem .8rem; }
+.ai-live-table-wrap { margin-top: .75rem; }
+.ai-live-table td small { display: block; margin-top: .2rem; color: var(--text-muted, #667085); }
+@media (max-width: 760px) { .ai-live-login { grid-template-columns: 1fr; } .ai-live-heading { flex-wrap: wrap; } }

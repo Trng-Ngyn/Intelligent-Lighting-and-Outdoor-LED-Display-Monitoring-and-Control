@@ -2,7 +2,7 @@
 FROM python:3.13-slim-trixie@sha256:168d3a5d10f2152f8e8d77b6843ac82c22a846cfefeef7afdf9aa630404e82a7 AS dependencies
 
 WORKDIR /build
-COPY requirements.txt ./
+COPY requirements-w5-inference.txt ./requirements.txt
 RUN python -m pip install --no-cache-dir --no-compile --only-binary=:all: \
         --target /opt/w5/python -r requirements.txt \
     && find /opt/w5/python/numpy /opt/w5/python/scipy /opt/w5/python/sklearn /opt/w5/python/sympy \

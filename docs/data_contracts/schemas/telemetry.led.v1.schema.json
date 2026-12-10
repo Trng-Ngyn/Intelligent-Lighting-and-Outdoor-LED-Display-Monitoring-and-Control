@@ -1124,6 +1124,79 @@
               }
             }
           }
+        },
+        "ai_features_v1": {
+          "type": "object",
+          "description": "Explicit producer-supplied feature vector for W5 model v1. No inference or alias mapping is permitted at ingestion.",
+          "properties": {
+            "contract_version": {
+              "type": "string",
+              "const": "1.0.0"
+            },
+            "ambient_temp_c": {
+              "type": "number",
+              "minimum": -80,
+              "maximum": 200
+            },
+            "driver_temp_c": {
+              "type": "number",
+              "minimum": -80,
+              "maximum": 250
+            },
+            "led_temp_c": {
+              "type": "number",
+              "minimum": -80,
+              "maximum": 250
+            },
+            "voltage_v": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1000
+            },
+            "current_a": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 10000
+            },
+            "power_w": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1000000
+            },
+            "lumen_pct": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 150
+            },
+            "display_sync_ok": {
+              "type": "boolean"
+            },
+            "sync_error_count": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "current_baseline_a": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            "power_baseline_w": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            }
+          },
+          "required": [
+            "contract_version",
+            "ambient_temp_c",
+            "driver_temp_c",
+            "led_temp_c",
+            "voltage_v",
+            "current_a",
+            "power_w",
+            "lumen_pct",
+            "display_sync_ok",
+            "sync_error_count"
+          ],
+          "additionalProperties": false
         }
       },
       "required": [],
