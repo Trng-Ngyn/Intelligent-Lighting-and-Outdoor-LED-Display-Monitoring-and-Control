@@ -169,6 +169,7 @@ services:
       - ${STAGING_DIR:-./.staging}/pki/svc-web-gateway/ca.crt:/run/pki/ca.crt:ro
       - ${STAGING_DIR:-./.staging}/pki/svc-web-gateway/client.crt:/run/pki/client.crt:ro
       - ${STAGING_DIR:-./.staging}/pki/svc-web-gateway/client.key:/run/pki/client.key:ro
+      - /var/lib/pccom/led-media:/var/lib/pccom/led-media:rw
     depends_on:
       migrate: {condition: service_completed_successfully}
       mosquitto: {condition: service_healthy}
@@ -233,7 +234,7 @@ services:
   socket-proxy:
     image: ghcr.io/tecnativa/docker-socket-proxy:v0.4.1
     restart: unless-stopped
-    environment: {CONTAINERS: "1", EVENTS: "1", INFO: "1", VERSION: "1", POST: "0"}
+    environment: {CONTAINERS: "1", EVENTS: "1", INFO: "1", VERSION: "1", NETWORKS: "1", POST: "0"}
     volumes: ["/var/run/docker.sock:/var/run/docker.sock:ro"]
     logging: *logging
     networks: [monitor]

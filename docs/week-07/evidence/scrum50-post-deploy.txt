@@ -1,0 +1,34 @@
+=== DATE ===
+2026-12-11T06:12:10+00:00
+=== HTTPS TLS ===
+ok
+=== MQTT mTLS ===
+Client null sending CONNECT
+Client null received CONNACK (0)
+Client null sending PUBLISH (d0, q1, r0, m1, 'staging/health', ... (15 bytes))
+Client null received PUBACK (Mid: 1, RC:0)
+Client null sending DISCONNECT
+=== API HEALTH ===
+{"database":"ok","mqtt":true}
+=== W7 METRICS ===
+# TYPE pccom_mqtt_connected gauge
+pccom_mqtt_connected 1
+# TYPE pccom_commands_total gauge
+pccom_commands_total 0
+# TYPE pccom_commands_pending gauge
+pccom_commands_pending 0
+# TYPE pccom_receipts_total gauge
+pccom_receipts_total 0
+# TYPE pccom_dlq_total gauge
+pccom_dlq_total 0
+# TYPE pccom_led_contents_scheduled gauge
+pccom_led_contents_scheduled 0
+# TYPE pccom_emergency_broadcasts_active gauge
+pccom_emergency_broadcasts_active 0
+# TYPE pccom_led_commands_pending gauge
+pccom_led_commands_pending 0
+
+=== AUTOSTART ===
+enabled
+active
+active

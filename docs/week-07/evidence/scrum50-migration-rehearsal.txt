@@ -1,0 +1,60 @@
+ Container pccom-w7-check-timescaledb-1 Starting
+ Container pccom-w7-check-timescaledb-1 Started
+ Container pccom-w7-check-timescaledb-1 Waiting
+ Container pccom-w7-check-timescaledb-1 Healthy
+=== MIGRATION ON RESTORED DATABASE ===
+ Container pccom-w7-check-migrate-run-27a014b4b72c Creating
+ Container pccom-w7-check-migrate-run-27a014b4b72c Created
+{"migrated": true, "registered_assets": 3}
+MIGRATION 005: PASS
+=== VERIFY NEW TABLES ===
+ count
+-------
+     0
+(1 row)
+
+ count
+-------
+     0
+(1 row)
+
+ count
+-------
+     0
+(1 row)
+
+ count
+-------
+     0
+(1 row)
+
+ count
+-------
+     0
+(1 row)
+
+ count
+-------
+     0
+(1 row)
+
+=== VERIFY EXISTING DATA ===
+ assets
+--------
+      3
+(1 row)
+
+  hypertable_name
+--------------------
+ telemetry_lighting
+ telemetry_led
+(2 rows)
+
+=== VERIFY MIGRATION RE-RUN ===
+ Container pccom-w7-check-migrate-run-d5908fca130b Creating
+ Container pccom-w7-check-migrate-run-d5908fca130b Created
+{"migrated": true, "registered_assets": 3}
+MIGRATION RE-RUN: PASS
+MIGRATION REHEARSAL: PASS
+ Container pccom-w7-check-timescaledb-1 Stopping
+ Container pccom-w7-check-timescaledb-1 Stopped
