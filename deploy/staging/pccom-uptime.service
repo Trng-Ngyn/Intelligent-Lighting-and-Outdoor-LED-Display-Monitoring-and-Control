@@ -1,0 +1,12 @@
+[Unit]
+Description=PCCOM Staging Uptime Check
+After=docker.service pccom-staging.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/pccom
+Environment=STAGING_ROOT=/opt/pccom
+ExecStart=/bin/bash /opt/pccom/tools/staging/uptime-check.sh
+LogsDirectory=pccom
+StandardOutput=append:/var/log/pccom/uptime.log
+StandardError=journal

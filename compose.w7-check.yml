@@ -1,0 +1,28 @@
+services:
+  timescaledb:
+    mem_limit: 768m
+
+  mosquitto:
+    ports: !reset []
+    mem_limit: 128m
+
+  migrate:
+    mem_limit: 256m
+
+  api:
+    mem_limit: 384m
+    volumes:
+      - testledmedia:/var/lib/pccom/led-media:rw
+
+  ingestion:
+    mem_limit: 256m
+
+  verify:
+    mem_limit: 256m
+
+networks:
+  data:
+    internal: true
+
+volumes:
+  testledmedia:
