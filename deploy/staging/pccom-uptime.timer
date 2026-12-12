@@ -1,0 +1,10 @@
+[Unit]
+Description=PCCOM Staging Uptime Timer
+
+[Timer]
+OnBootSec=60s
+OnUnitActiveSec=60s
+AccuracySec=1s
+
+[Install]
+WantedBy=timers.target

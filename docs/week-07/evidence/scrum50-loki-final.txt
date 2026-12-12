@@ -1,0 +1,11 @@
+2026-12-11T06:15:36+00:00
+=== LOKI READINESS ===
+ready
+
+HTTP STATUS: 200
+=== LOKI STATUS ===
+Status=running RestartCount=0 OOMKilled=false
+=== LOKI QUERY ===
+Query status: success
+Log streams: 4
+Log entries: 20
