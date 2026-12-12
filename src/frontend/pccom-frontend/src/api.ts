@@ -1,6 +1,8 @@
 import axios from 'axios'
 import type { InternalAxiosRequestConfig } from 'axios'
 import { normalizeAlerts } from './alertModel'
+import { normalizeApproval, normalizeContent, normalizeContentPage, normalizePublication, normalizeValidation } from './ledContent'
+import { normalizeEmergency, normalizeEmergencyList } from './emergencyModel'
 
 /* ------------------------------------------------------------------ types */
 export type Asset = {
@@ -89,13 +91,33 @@ export function newId(): string {
   return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`
 }
 
+/** "tên trường: thông điệp"; bỏ dấu hai chấm khi thiếu một vế. */
+const labelled = (label: string, msg?: string) => (msg ? (label ? `${label}: ${msg}` : msg) : label)
+
 export function errorText(e: unknown) {
   if (axios.isAxiosError(e)) {
-    const detail = e.response?.data?.detail
-    return `${e.response?.status ? `HTTP ${e.response.status} · ` : ''}${typeof detail === 'string' ? detail : e.message}`
+    const data = e.response?.data
+    const detail = data?.detail
+    let text = ''
+    if (typeof detail === 'string') text = detail
+    else if (Array.isArray(detail)) {
+      // 422 của FastAPI: [{loc:[...], msg:...}]
+      text = detail.slice(0, 3).map((d: { loc?: unknown[]; msg?: string }) => labelled((d.loc ?? []).slice(1).join('.'), d.msg)).join('; ')
+    } else if (typeof data?.message === 'string') {
+      // Hợp đồng CoreAPI: {code, message, details:[{field, msg}]}
+      text = data.message
+      const extra = Array.isArray(data.details)
+        ? data.details.slice(0, 3).map((d: { field?: string; msg?: string }) => (d?.field ? labelled(d.field, d.msg) : '')).filter(Boolean).join('; ')
+        : ''
+      if (extra) text += ` (${extra})`
+    }
+    return `${e.response?.status ? `HTTP ${e.response.status} · ` : ''}${text || e.message}`
   }
   return e instanceof Error ? e.message : String(e)
 }
+
+/** Mã HTTP của lỗi axios, null nếu không có phản hồi (mất mạng, CORS, timeout). */
+export const httpStatusOf = (e: unknown): number | null => (axios.isAxiosError(e) ? e.response?.status ?? null : null)
 
 /** Danh sách (tenant, site) duy nhất của các đèn — operations-series bắt buộc có cả hai. */
 export function scopesOf(assets: Asset[]): Scope[] {
@@ -112,12 +134,23 @@ export async function login(username: string, password: string) {
 
 const num = (v: unknown): number | null => (v == null || v === '' || !Number.isFinite(Number(v)) ? null : Number(v))
 
+// Ép kiểu số phòng khi backend trả numeric/Decimal dạng chuỗi.
+export const coerceAsset = (a: Asset): Asset => ({ ...a, latitude: num(a.latitude), longitude: num(a.longitude), brightness: num(a.brightness), power_w: num(a.power_w) })
+
 export async function listAssets(signal?: AbortSignal) {
   const { data } = await api.get<{ items: Asset[] }>('/api/v1/assets', { params: filters, signal })
-  // Ép kiểu số phòng khi backend trả numeric/Decimal dạng chuỗi.
-  return data.items.filter(a => a.kind === 'lighting').map(a => ({
-    ...a, latitude: num(a.latitude), longitude: num(a.longitude), brightness: num(a.brightness), power_w: num(a.power_w),
-  }))
+  return data.items.filter(a => a.kind === 'lighting').map(coerceAsset)
+}
+
+/** Tất cả tài sản (đèn + màn hình LED), dùng cho chẩn đoán đồng bộ. */
+export async function listAllAssets(signal?: AbortSignal) {
+  const { data } = await api.get<{ items: Asset[] }>('/api/v1/assets', { params: filters, signal })
+  return data.items.map(coerceAsset)
+}
+
+/** Màn hình LED ngoài trời (kind = led). */
+export async function listLedScreens(signal?: AbortSignal) {
+  return (await listAllAssets(signal)).filter(a => a.kind === 'led')
 }
 
 async function seriesForScope(s: Scope, hours: number, assetId: string | undefined, signal?: AbortSignal) {
@@ -171,4 +204,73 @@ export const isNotImplemented = (e: unknown) =>
 export async function listAlerts(signal?: AbortSignal) {
   const { data } = await api.get(alertsPath, { params: { ...filters, limit: 200 }, signal })
   return normalizeAlerts(data)
+}
+
+/* ------------------------------------------------------ nội dung LED (hợp đồng CoreAPIOpenAPI) */
+const scopeHeaders = (s: Scope) => ({ 'X-Tenant-Id': s.tenant_id, 'X-Site-Id': s.site_id })
+const CONTENT = '/api/v1/content'
+
+export async function listContent(scope: Scope, signal?: AbortSignal) {
+  const { data } = await api.get(CONTENT, { params: { page: 1, pageSize: 100 }, headers: scopeHeaders(scope), signal })
+  return normalizeContentPage(data)
+}
+
+function requireContent(data: unknown) {
+  const c = normalizeContent(data)
+  if (!c) throw new Error('Phản hồi nội dung không đúng hợp đồng: thiếu contentId')
+  return c
+}
+
+export async function createContent(scope: Scope, body: Record<string, unknown>) {
+  return requireContent((await api.post(CONTENT, body, { headers: scopeHeaders(scope) })).data)
+}
+
+export async function updateContent(scope: Scope, contentId: string, patch: Record<string, unknown>) {
+  return requireContent((await api.patch(`${CONTENT}/${encodeURIComponent(contentId)}`, patch, { headers: scopeHeaders(scope) })).data)
+}
+
+export async function validateContent(scope: Scope, contentId: string) {
+  return normalizeValidation((await api.post(`${CONTENT}/${encodeURIComponent(contentId)}/validate`, undefined, { headers: scopeHeaders(scope) })).data)
+}
+
+export async function submitApproval(scope: Scope, contentId: string, note: string) {
+  const body = note.trim() ? { note: note.trim() } : {}
+  return normalizeApproval((await api.post(`${CONTENT}/${encodeURIComponent(contentId)}/submit-approval`, body, { headers: scopeHeaders(scope) })).data)
+}
+
+export async function decideApproval(scope: Scope, approvalId: string, decision: 'approve' | 'reject', comment: string) {
+  const body = { decision, ...(comment.trim() ? { comment: comment.trim() } : {}) }
+  return normalizeApproval((await api.post(`/api/v1/approvals/${encodeURIComponent(approvalId)}/decision`, body, { headers: scopeHeaders(scope) })).data)
+}
+
+export async function publishContent(scope: Scope, contentId: string, req: { scheduleMode: 'immediate' | 'scheduled'; requestedStartAt?: string; note?: string }) {
+  // idempotencyKey nằm trong body theo hợp đồng; sinh một lần cho mỗi lần bấm.
+  const body = { ...req, idempotencyKey: newId() }
+  return normalizePublication((await api.post(`${CONTENT}/${encodeURIComponent(contentId)}/publish`, body, { headers: scopeHeaders(scope) })).data)
+}
+
+export async function revokeContent(scope: Scope, contentId: string, reason: string) {
+  return normalizePublication((await api.post(`${CONTENT}/${encodeURIComponent(contentId)}/revoke`, { reason: reason.trim() }, { headers: scopeHeaders(scope) })).data)
+}
+
+export async function getPublication(scope: Scope, publicationId: string, signal?: AbortSignal) {
+  return normalizePublication((await api.get(`/api/v1/publications/${encodeURIComponent(publicationId)}`, { headers: scopeHeaders(scope), signal })).data)
+}
+
+/* ------------------------------------------------- phát khẩn cấp (hợp đồng ĐỀ XUẤT, backend chưa có) */
+export const emergencyPath: string = import.meta.env.VITE_EMERGENCY_PATH || '/api/v1/emergency/broadcast'
+
+/** Gọi từng site rồi gộp; mới nhất lên đầu. Ném lỗi nếu bất kỳ site nào lỗi (để hiện rõ, không che lỗi). */
+export async function listEmergencies(scopes: Scope[], signal?: AbortSignal) {
+  const parts = await Promise.all(scopes.map(async s => normalizeEmergencyList((await api.get(emergencyPath, { headers: scopeHeaders(s), signal })).data)))
+  return parts.flat().sort((a, b) => (Date.parse(b.startedAt ?? '') || 0) - (Date.parse(a.startedAt ?? '') || 0))
+}
+
+/** idempotencyKey do giao diện giữ cố định cho mỗi lần mở hộp thoại, để bấm đúp không tạo hai lệnh. */
+export async function createEmergency(scope: Scope, body: Record<string, unknown>, idempotencyKey: string) {
+  return normalizeEmergency((await api.post(emergencyPath, body, { headers: { ...scopeHeaders(scope), 'Idempotency-Key': idempotencyKey } })).data)
+}
+
+export async function cancelEmergency(scope: Scope, emergencyId: string, reason: string) {
+  return normalizeEmergency((await api.post(`${emergencyPath}/${encodeURIComponent(emergencyId)}/cancel`, { reason: reason.trim() }, { headers: scopeHeaders(scope) })).data)
 }

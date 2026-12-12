@@ -2,10 +2,11 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { NavLink, Navigate, Route, Routes } from 'react-router-dom'
-import { alertsPath, assetKey, clearSession, errorText, isNotImplemented, listAlerts, listAssets, login, setUnauthorizedHandler } from './api'
+import { alertsPath, assetKey, clearSession, emergencyPath, errorText, isNotImplemented, listAlerts, listAssets, listEmergencies, listLedScreens, login, scopesOf, setUnauthorizedHandler } from './api'
 import type { Asset, User } from './api'
 import { groupActiveByAsset, isActive as isAlertActive } from './alertModel'
 import type { AlertItem } from './alertModel'
+import { isActiveEmergency } from './emergencyModel'
 import { diffStatuses } from './statusEvents'
 import type { StatusEvent } from './statusEvents'
 import MapView, { Status, labels } from './MapView'
@@ -13,6 +14,11 @@ import Energy from './Energy'
 import Dimming from './Dimming'
 import Alerts from './Alerts'
 import type { AlertsFeed } from './Alerts'
+import DiagnosticsPage from './Diagnostics'
+import EmergencyBanner from './EmergencyBanner'
+import EmergencyPage from './Emergency'
+import type { EmergencyFeed } from './Emergency'
+import LedPage from './Led'
 
 const nav = [
   ['/', 'Tổng quan', '01'],
@@ -20,6 +26,9 @@ const nav = [
   ['/dimming', 'Điều khiển chiếu sáng', '03'],
   ['/energy', 'Giám sát năng lượng', '04'],
   ['/alerts', 'Cảnh báo AI', '05'],
+  ['/led', 'Nội dung LED', '06'],
+  ['/emergency', 'Phát khẩn cấp', '07'],
+  ['/diagnostics', 'Kiểm tra đồng bộ API', '08'],
 ]
 
 function Login({ onLogin, expired }: { onLogin: (u: User) => void; expired: boolean }) {
@@ -200,6 +209,31 @@ function Console({ user, onLogout }: { user: User; onLogout: () => void }) {
   const alertsByAsset = useMemo(() => groupActiveByAsset(aq.data), [aq.data])
   const alertCount = aq.data ? aq.data.filter(isAlertActive).length : null
 
+  // Màn hình LED ngoài trời (kind = led): dùng chung cho trang Nội dung LED và Phát khẩn cấp.
+  const lq = useQuery({ queryKey: ['led-screens'], queryFn: ({ signal }) => listLedScreens(signal), refetchInterval: 15000 })
+  const screens = useMemo(() => lq.data ?? [], [lq.data])
+
+  // Phát khẩn cấp: poll 10 giây, tăng lên 2 giây khi có lệnh đang phát; dừng khi backend chưa có endpoint.
+  const emergencyScopes = useMemo(() => scopesOf([...(q.data ?? []), ...screens]), [q.data, screens])
+  const emergencyScopeKey = emergencyScopes.map(sc => `${sc.tenant_id}/${sc.site_id}`).join(',')
+  const eq = useQuery({
+    queryKey: ['emergency', emergencyScopeKey],
+    queryFn: ({ signal }) => listEmergencies(emergencyScopes, signal),
+    enabled: emergencyScopes.length > 0,
+    refetchInterval: query => (isNotImplemented(query.state.error) ? false : query.state.data?.some(isActiveEmergency) ? 2000 : 10000),
+  })
+  const emergencyFeed: EmergencyFeed = {
+    items: eq.data,
+    error: eq.error,
+    isPending: eq.isPending,
+    isFetching: eq.isFetching,
+    updatedAt: eq.dataUpdatedAt,
+    refetch: () => { void eq.refetch() },
+    notImplemented: isNotImplemented(eq.error),
+    path: emergencyPath,
+  }
+  const activeEmergencies = useMemo(() => (eq.data ?? []).filter(isActiveEmergency), [eq.data])
+
   // Nhật ký đổi trạng thái: so sánh lần polling trước và sau.
   const [events, setEvents] = useState<StatusEvent[]>([])
   const previous = useRef<Asset[] | undefined>(undefined)
@@ -226,12 +260,14 @@ function Console({ user, onLogout }: { user: User; onLogout: () => void }) {
           <NavLink end={path === '/'} key={path} to={path} className={({ isActive }) => (isActive ? 'nav active' : 'nav')}>
             <span>{num}</span>{label}
             {path === '/alerts' && !!alertCount && <em className="count">{alertCount}</em>}
+            {path === '/emergency' && activeEmergencies.length > 0 && <em className="count">{activeEmergencies.length}</em>}
           </NavLink>
         ))}
-        <p className="eyebrow mt-6">NGOÀI PHẠM VI W6-FE</p>
-        <p className="muted side-note">CMS LED · Lịch · Hiện trường: chưa có API tương ứng trong gói backend.</p>
+        <p className="eyebrow mt-6">NGOÀI PHẠM VI W7-FE</p>
+        <p className="muted side-note">Lịch chiếu sáng · Hiện trường: chưa có API tương ứng trong gói backend.</p>
       </aside>
       <main>
+        <EmergencyBanner active={activeEmergencies} receivedAt={eq.dataUpdatedAt} />
         {q.isError && (
           <div role="alert" className="notice error">
             {errorText(q.error)} {q.data ? '· Đang hiển thị dữ liệu cũ, khóa điều khiển.' : ''}
@@ -245,10 +281,13 @@ function Console({ user, onLogout }: { user: User; onLogout: () => void }) {
           <Route path="dimming" element={<Dimming assets={assets} allowed={user.roles.some(r => r === 'ADMIN' || r === 'OPERATOR')} stale={stale} />} />
           <Route path="energy" element={<Energy assets={assets} />} />
           <Route path="alerts" element={<Alerts assets={assets} feed={feed} />} />
+          <Route path="led" element={<LedPage user={user} screens={screens} activeEmergencies={activeEmergencies} emergencyReceivedAt={eq.dataUpdatedAt} />} />
+          <Route path="emergency" element={<EmergencyPage user={user} screens={screens} feed={emergencyFeed} />} />
+          <Route path="diagnostics" element={<DiagnosticsPage user={user} />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
         <footer>
-          <span>Polling: thiết bị 5 giây · cảnh báo 10 giây · Không sử dụng mock data</span>
+          <span>Polling: thiết bị 5 giây · cảnh báo 10 giây · khẩn cấp 2–10 giây · Không sử dụng mock data</span>
           <span>API đồng bộ: {q.dataUpdatedAt ? new Date(q.dataUpdatedAt).toLocaleTimeString('vi-VN') : '—'} <button onClick={() => q.refetch()} disabled={q.isFetching}>Làm mới</button></span>
         </footer>
       </main>
