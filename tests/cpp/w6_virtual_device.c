@@ -28,16 +28,24 @@ static const char *event_name(pccom_vehicle_event_t event)
     }
 }
 
-static pccom_vehicle_event_t step(pccom_debounce_t debounce[2],
-                                  pccom_occupancy_t *occupancy,
-                                  uint32_t now_ms, bool raw_pos1,
-                                  bool raw_pos2, bool *changed_out)
+static void sample(pccom_debounce_t debounce[2], uint32_t now_ms,
+                   bool raw_pos1, bool raw_pos2)
 {
-    bool changed1 = false;
-    bool changed2 = false;
-    (void)pccom_debounce_update(&debounce[0], raw_pos1, now_ms, 40, &changed1);
-    (void)pccom_debounce_update(&debounce[1], raw_pos2, now_ms, 40, &changed2);
-    *changed_out = changed1 || changed2;
+    bool ignored = false;
+    (void)pccom_debounce_update(&debounce[0], raw_pos1, now_ms, 40, &ignored);
+    (void)pccom_debounce_update(&debounce[1], raw_pos2, now_ms, 40, &ignored);
+}
+
+static pccom_vehicle_event_t poll_stable(pccom_debounce_t debounce[2],
+                                         pccom_occupancy_t *occupancy,
+                                         uint32_t now_ms, bool *changed_out)
+{
+    const bool before0 = debounce[0].stable_active;
+    const bool before1 = debounce[1].stable_active;
+    (void)pccom_debounce_tick(&debounce[0], now_ms, 40);
+    (void)pccom_debounce_tick(&debounce[1], now_ms, 40);
+    *changed_out = debounce[0].stable_active != before0 ||
+                   debounce[1].stable_active != before1;
     if (!*changed_out) {
         return PCCOM_VEHICLE_EVENT_NONE;
     }
@@ -62,6 +70,9 @@ static int emit_alert(const char *correlation_id, pccom_vehicle_event_t event,
         .lux = 123.4f,
         .lux_valid = true,
         .bh1750_ok = true,
+        .actuator_valid = false,
+        .dimming_pct = 0,
+        .relay_on = false,
     };
     for (uint8_t i = 0; i < PCCOM_VEHICLE_MAX_POSITIONS; ++i) {
         if ((occupancy->positions_mask & (1u << i)) != 0) {
@@ -93,24 +104,25 @@ int main(void)
     uint32_t event_seq = 0;
     pccom_vehicle_event_t event;
 
-    /* Position 1 occupied: raw edge at 0 ms, stable at 40 ms. */
-    (void)step(debounce, &occupancy, 0, true, false, &changed);
-    event = step(debounce, &occupancy, 40, true, false, &changed);
+    /* Position 1 occupied: exactly one raw edge at 0 ms. The periodic poll
+     * (no second edge) must promote it at 40 ms. */
+    sample(debounce, 0, true, false);
+    event = poll_stable(debounce, &occupancy, 40, &changed);
     if (event != PCCOM_VEHICLE_EVENT_ENTER ||
         emit_alert(CID_ENTER, event, ++event_seq, &occupancy) != 0) {
         return 1;
     }
 
     /* Vehicle moves to position 2 without leaving: no alert expected. */
-    (void)step(debounce, &occupancy, 500, false, true, &changed);
-    event = step(debounce, &occupancy, 540, false, true, &changed);
+    sample(debounce, 500, false, true);
+    event = poll_stable(debounce, &occupancy, 540, &changed);
     if (event != PCCOM_VEHICLE_EVENT_NONE || occupancy.positions_mask != 0x02u) {
         return 1;
     }
 
     /* Position 2 released: exit alert. */
-    (void)step(debounce, &occupancy, 1000, false, false, &changed);
-    event = step(debounce, &occupancy, 1040, false, false, &changed);
+    sample(debounce, 1000, false, false);
+    event = poll_stable(debounce, &occupancy, 1040, &changed);
     if (event != PCCOM_VEHICLE_EVENT_EXIT ||
         emit_alert(CID_EXIT, event, ++event_seq, &occupancy) != 0) {
         return 1;

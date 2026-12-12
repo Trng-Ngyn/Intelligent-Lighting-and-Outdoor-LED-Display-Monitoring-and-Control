@@ -12,6 +12,7 @@
 #include "freertos/task.h"
 
 #include "pccom_config.h"
+#include "pccom_actuator_esp.h"
 #include "pccom_network.h"
 #include "pccom_nvs.h"
 #include "pccom_provision.h"
@@ -83,6 +84,14 @@ void app_main(void)
     err = pccom_sensors_init(ctx.gpio_queue);
     if (err != ESP_OK) {
         ESP_LOGW(TAG, "sensor init chưa hoàn tất: %s; telemetry sẽ báo invalid",
+                 esp_err_to_name(err));
+    }
+
+    /* W6 DIM actuator: PWM + relay. If the output cannot be configured the
+     * firmware still runs; commands are answered REJECTED until it works. */
+    err = pccom_actuator_init();
+    if (err != ESP_OK) {
+        ESP_LOGW(TAG, "actuator init chưa hoàn tất: %s; DIM sẽ bị từ chối",
                  esp_err_to_name(err));
     }
 

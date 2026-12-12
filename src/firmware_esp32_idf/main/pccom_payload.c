@@ -42,16 +42,25 @@ int pccom_render_telemetry_json(
         "\"source_time\":%" PRId64 ",\"metrics\":{"
         "\"power_w\":%.2f,\"energy_wh\":%.2f,\"voltage_v\":%.2f,"
         "\"current_a\":%.3f,\"power_factor\":%.2f,"
-        "\"temperature_c\":%.2f,\"ambient_lux\":%.1f},"
+        "\"temperature_c\":%.2f,\"ambient_lux\":%.1f,"
+        "\"dimming_pct\":{\"value\":%u,\"unit\":\"%%\","
+        "\"quality\":\"estimated\",\"evidence\":\"commanded\"},"
+        "\"is_on\":{\"value\":%s,\"unit\":\"1\","
+        "\"quality\":\"estimated\",\"evidence\":\"commanded\"}},"
         "\"sensors\":{\"occupancy\":%s,\"positions_mask\":%u,"
         "\"position\":%u,\"lux\":%.1f,\"lux_valid\":%s,"
         "\"bh1750_ok\":%s},"
-        "\"brightness_pct\":50,\"relay_state\":true,\"quality\":\"%s\"}",
+        "\"brightness_pct\":%u,\"relay_state\":%s,"
+        "\"state_source\":\"commanded\",\"quality\":\"%s\"}",
         correlation_id, device_id, sequence, source_time, power_w, energy_wh,
         voltage_v, current_a, power_factor, temperature_c, ambient_lux,
+        (unsigned int)(sensors->actuator_valid ? sensors->dimming_pct : 0),
+        bool_text(sensors->actuator_valid && sensors->relay_on),
         bool_text(sensors->occupancy), (unsigned int)sensors->positions_mask,
         (unsigned int)sensors->position, sensors->lux,
-        bool_text(sensors->lux_valid), bool_text(sensors->bh1750_ok), quality);
+        bool_text(sensors->lux_valid), bool_text(sensors->bh1750_ok),
+        (unsigned int)(sensors->actuator_valid ? sensors->dimming_pct : 0),
+        bool_text(sensors->actuator_valid && sensors->relay_on), quality);
 }
 
 int pccom_render_vehicle_alert_json(

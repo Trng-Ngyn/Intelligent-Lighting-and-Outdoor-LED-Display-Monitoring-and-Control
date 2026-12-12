@@ -23,6 +23,10 @@ static int print_telemetry(bool degraded)
         .lux = degraded ? 98.7f : 123.4f,
         .lux_valid = !degraded,
         .bh1750_ok = !degraded,
+        /* Commanded actuator state, never a measured light level. */
+        .actuator_valid = true,
+        .dimming_pct = (uint8_t)(degraded ? 0 : 65),
+        .relay_on = !degraded,
     };
     char out[OUT_SIZE];
     const int written = pccom_render_telemetry_json(
@@ -45,6 +49,9 @@ static int print_alert(const char *event_name, unsigned int event_seq,
         .lux = 88.8f,
         .lux_valid = true,
         .bh1750_ok = true,
+        .actuator_valid = true,
+        .dimming_pct = (uint8_t)(occupancy ? 65 : 0),
+        .relay_on = occupancy,
     };
     char out[OUT_SIZE];
     const int written = pccom_render_vehicle_alert_json(
@@ -76,7 +83,15 @@ int main(int argc, char **argv)
     }
     if (strcmp(argv[1], "too-small") == 0) {
         pccom_sensor_snapshot_t sensors = {
-            false, 0, 0, 0.0f, false, false
+            .occupancy = false,
+            .positions_mask = 0,
+            .position = 0,
+            .lux = 0.0f,
+            .lux_valid = false,
+            .bh1750_ok = false,
+            .actuator_valid = false,
+            .dimming_pct = 0,
+            .relay_on = false,
         };
         char small[16];
         const int written = pccom_render_telemetry_json(

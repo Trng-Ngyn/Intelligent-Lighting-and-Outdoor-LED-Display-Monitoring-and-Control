@@ -40,9 +40,15 @@ void pccom_sensors_state_init(pccom_sensor_state_t *state);
  * state->lux_valid becomes false; it never overwrites it with a fake zero. */
 void pccom_sensors_read_lux(pccom_sensor_state_t *state, uint32_t now_ms);
 
-/* Drain queued GPIO edges until one debounced presence transition is found.
- * Returns true and fills *event for VEHICLE_ENTER/VEHICLE_EXIT. Call in a loop
- * so two transitions in the same drain window are not lost. */
+/* Poll the debounce state at a fixed cadence. Drains queued GPIO edges and
+ * samples the current pin levels so a single edge still promotes after the
+ * debounce window (an ISR edge alone never produces a second event). Returns
+ * true and fills *event for VEHICLE_ENTER/VEHICLE_EXIT. Call in a loop so two
+ * transitions in the same poll window are not lost. */
+bool pccom_sensors_poll_gpio(pccom_sensor_state_t *state, uint32_t now_ms,
+                             pccom_vehicle_event_t *event);
+
+/* Backwards-compatible alias for pccom_sensors_poll_gpio(). */
 bool pccom_sensors_drain_gpio(pccom_sensor_state_t *state, uint32_t now_ms,
                               pccom_vehicle_event_t *event);
 

@@ -38,6 +38,13 @@ bool pccom_debounce_update(pccom_debounce_t *state, bool raw_active,
                            uint32_t now_ms, uint32_t debounce_ms,
                            bool *changed);
 
+/* Promote the current raw level after the stable window has elapsed without
+ * another raw sample. This is required in the firmware because an ISR only
+ * delivers an edge: if the sensor changes once and stays there, no second
+ * edge arrives to trigger promotion. Returns the stable level. */
+bool pccom_debounce_tick(pccom_debounce_t *state, uint32_t now_ms,
+                         uint32_t debounce_ms);
+
 typedef enum {
     PCCOM_VEHICLE_EVENT_NONE = 0,
     PCCOM_VEHICLE_EVENT_ENTER,

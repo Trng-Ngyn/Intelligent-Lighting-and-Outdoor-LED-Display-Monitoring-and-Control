@@ -10,5 +10,8 @@ idf_component_register(
         "pccom_sensor_logic.c"
         "pccom_sensors.c"
         "pccom_payload.c"
+        "pccom_command.c"
+        "pccom_actuator.c"
+        "pccom_actuator_esp.c"
     INCLUDE_DIRS "."
 )
