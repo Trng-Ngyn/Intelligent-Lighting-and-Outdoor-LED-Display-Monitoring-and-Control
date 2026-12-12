@@ -1,6 +1,7 @@
 """Generate local-only secrets, Internal PKI and ACL. Never overwrite a live PKI."""
 
 import argparse
+import base64
 import ipaddress
 import hashlib
 import json
@@ -49,7 +50,7 @@ def certificate(directory, identity, host=None, server=False):
         os.chmod(p, 0o444)
 
 
-def write_secret(secrets_dir, name):
+def write_secret(secrets_dir, name, generator=None):
     target = secrets_dir / name
     try:
         fd = os.open(target, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o400)
@@ -58,13 +59,21 @@ def write_secret(secrets_dir, name):
             raise ValueError(f"Invalid existing Staging secret: {name}")
         return
     with os.fdopen(fd, "w") as handle:
-        handle.write(secrets.token_urlsafe(36))
+        handle.write(generator() if generator else secrets.token_urlsafe(36))
     target.chmod(0o444)
+
+
+def generate_totp_base32():
+    return base64.b32encode(secrets.token_bytes(20)).decode("ascii").rstrip("=")
 
 
 AI_USER = "svc-ai-inference"
 AI_RULES = ("topic read telemetry/v1/+/+/+", "topic write alerts/v1/+/+/+")
 WEB_ALERT_RULE = "topic read alerts/v1/+/+/+"
+WEB_LED_RESULT_RULES = (
+    "topic read commands/v1/+/led_display/+/content/result",
+    "topic read commands/v1/+/led_display/+/emergency/result",
+)
 
 
 def upgrade_w6(directory):
@@ -117,6 +126,67 @@ def upgrade_w6(directory):
     print("Provisioned W6 Staging runtime inputs in " + str(directory))
 
 
+def upgrade_w7(directory):
+    """Provision W7 LED workflow, emergency override ACLs, and MFA TOTP secret."""
+    for path in ("registry.json", "compose.env", "acl", "secrets/signing"):
+        if not (directory / path).is_file():
+            raise ValueError(f"Expected an existing Staging runtime with {path}")
+    registry = json.loads((directory / "registry.json").read_text())
+    acl_path = directory / "acl"
+    acl = acl_path.read_text().splitlines()
+    if "user svc-web-gateway" not in acl:
+        raise ValueError("Staging ACL is missing user svc-web-gateway")
+
+    current_user = None
+    user_rules = {}
+    for line in acl:
+        if line.startswith("user "):
+            current_user = line.removeprefix("user ")
+            user_rules.setdefault(current_user, set())
+        elif current_user and line.startswith("topic "):
+            user_rules[current_user].add(line)
+
+    additions = {"svc-web-gateway": list(WEB_LED_RESULT_RULES)}
+    for a in registry["assets"]:
+        north = "pccom/v1/" + a["tenant_code"] + "/" + a["cloud_site"] + "/" + a["gateway_code"]
+        additions["svc-web-gateway"].append("topic write " + north + "/cmd")
+        gw_id = "gateway-" + hashlib.sha256((a["tenant_code"] + "/" + a["cloud_site"] + "/" + a["gateway_code"]).encode()).hexdigest()[:24]
+        additions.setdefault(gw_id, []).append("topic read " + north + "/cmd")
+        if a["kind"] == "led":
+            base = a["field_site"] + "/led_display/" + a["device_code"]
+            additions["svc-web-gateway"].extend([
+                "topic write commands/v1/" + base + "/content",
+                "topic write commands/v1/" + base + "/emergency",
+            ])
+            dev_id = "esp32-" + a["device_id"]
+            additions.setdefault(dev_id, []).extend([
+                "topic read commands/v1/" + base + "/content",
+                "topic write commands/v1/" + base + "/content/result",
+                "topic read commands/v1/" + base + "/emergency",
+                "topic write commands/v1/" + base + "/emergency/result",
+            ])
+
+    for username, rules in additions.items():
+        missing = [r for r in dict.fromkeys(rules) if r not in user_rules.get(username, set())]
+        if not missing:
+            continue
+        marker = f"user {username}"
+        if marker in acl:
+            insert = acl.index(marker) + 1
+            acl[insert:insert] = missing
+        else:
+            acl.extend(("", marker, *missing))
+
+    write_secret(directory / "secrets", "mfa_totp", generator=generate_totp_base32)
+    if acl != acl_path.read_text().splitlines():
+        staged = directory / "acl.w7-update"
+        with staged.open("x") as handle:
+            handle.write("\n".join(acl) + "\n")
+        staged.chmod(0o444)
+        staged.replace(acl_path)
+    print("Provisioned W7 Staging runtime inputs in " + str(directory))
+
+
 def generate(host, registry, directory, demo=False):
     validate_registry(registry)
     if directory.exists():
@@ -130,6 +200,7 @@ def generate(host, registry, directory, demo=False):
     (directory / "registry.json").write_text(json.dumps(registry, indent=2))
     for name in ("db_admin", "db_api", "db_ingestion", "db_ai", "jwt", "operator_password", "signing", "grafana_password"):
         write_secret(directory / "secrets", name)
+    write_secret(directory / "secrets", "mfa_totp", generator=generate_totp_base32)
     ca = directory / "ca"
     run("req", "-x509", "-newkey", "rsa:3072", "-nodes", "-days", "3650", "-sha256",
         "-subj", "/CN=PCCOM Staging Internal CA", "-keyout", str(ca / "ca.key"), "-out", str(ca / "ca.crt"),
@@ -149,6 +220,7 @@ def generate(host, registry, directory, demo=False):
         "user svc-adaptive", "topic read alerts/v1/+/+/+", "topic read status/v1/+/+/+",
         "topic write commands/v1/+/+/+/dim", "topic read commands/v1/+/+/+/dim/result", "",
         "user svc-web-gateway", "topic read commands/v1/+/+/+/dim/result",
+        *WEB_LED_RESULT_RULES,
         "topic read pccom/lighting/+/+/result", "topic read pccom/v1/+/+/+/ack",
         WEB_ALERT_RULE,
         "topic read alerts/v1/+/+/+", "topic read status/v1/+/+/+",
@@ -158,7 +230,17 @@ def generate(host, registry, directory, demo=False):
         base = a["field_site"] + "/" + dtype + "/" + a["device_code"]
         legacy = "pccom/lighting/" + a["field_site"] + "/" + a["device_code"]
         north = "pccom/v1/" + a["tenant_code"] + "/" + a["cloud_site"] + "/" + a["gateway_code"]
-        acl += ["topic write commands/v1/" + base + "/dim", "topic write " + legacy + "/command", "topic write " + north + "/command"]
+        acl += [
+            "topic write commands/v1/" + base + "/dim",
+            "topic write " + legacy + "/command",
+            "topic write " + north + "/command",
+            "topic write " + north + "/cmd",
+        ]
+        if a["kind"] == "led":
+            acl += [
+                "topic write commands/v1/" + base + "/content",
+                "topic write commands/v1/" + base + "/emergency",
+            ]
     gateways = set()
     certificate_map = []
     for a in registry["assets"]:
@@ -175,6 +257,13 @@ def generate(host, registry, directory, demo=False):
                 "topic write commands/v1/" + base + "/dim/result",
                 # W6: firmware publishes retained LWT status and signed vehicle alerts.
                 "topic write status/v1/" + base, "topic write alerts/v1/" + base]
+        if a["kind"] == "led":
+            acl += [
+                "topic read commands/v1/" + base + "/content",
+                "topic write commands/v1/" + base + "/content/result",
+                "topic read commands/v1/" + base + "/emergency",
+                "topic write commands/v1/" + base + "/emergency/result",
+            ]
         gateways.add((a["tenant_code"], a["cloud_site"], a["gateway_code"]))
     for tenant, site, gateway in gateways:
         identity = "gateway-" + hashlib.sha256((tenant + "/" + site + "/" + gateway).encode()).hexdigest()[:24]
@@ -182,7 +271,8 @@ def generate(host, registry, directory, demo=False):
         certificate_map.append({"tenant_code": tenant, "cloud_site": site, "gateway_code": gateway,
                                 "identity": identity, "directory": "pki/" + identity})
         north = "pccom/v1/" + tenant + "/" + site + "/" + gateway
-        acl += ["", "user " + identity, "topic write " + north + "/telemetry", "topic write " + north + "/ack", "topic read " + north + "/command"]
+        acl += ["", "user " + identity, "topic write " + north + "/telemetry", "topic write " + north + "/ack",
+                "topic read " + north + "/command", "topic read " + north + "/cmd"]
     if demo:
         certificate(directory, "svc-test")
         acl += ["", "user svc-test", "topic readwrite telemetry/v1/W5_DEMO/#",
@@ -201,12 +291,16 @@ if __name__ == "__main__":
     p.add_argument("--host")
     group = p.add_mutually_exclusive_group(required=True)
     group.add_argument("--upgrade-w6", action="store_true")
+    group.add_argument("--upgrade-w7", action="store_true")
     group.add_argument("--registry", type=Path)
     group.add_argument("--demo", action="store_true")
     p.add_argument("--directory", type=Path, default=ROOT / ".staging")
     args = p.parse_args()
     if args.upgrade_w6:
         upgrade_w6(args.directory)
+        raise SystemExit(0)
+    if args.upgrade_w7:
+        upgrade_w7(args.directory)
         raise SystemExit(0)
     if not args.host:
         p.error("--host is required for a new runtime")

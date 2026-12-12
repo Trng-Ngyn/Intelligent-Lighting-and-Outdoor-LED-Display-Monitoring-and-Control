@@ -1,22 +1,17 @@
 openapi: 3.0.3
 info:
   title: Intelligent Lighting and Outdoor LED Display Monitoring and Control - Core API
-  version: 1.0.0
+  version: 1.1.0
   description: |
-    Đặc tả Core REST API phục vụ Web Dashboard và nghiệp vụ quản lý hệ thống
-    chiếu sáng thông minh, màn hình LED, điều khiển thiết bị, telemetry,
-    xác thực JWT/RBAC và workflow nội dung LED.
+    Đặc tả Core REST API (OpenAPI 3.0.3) phục vụ Web Operations Console và nghiệp vụ
+    quản lý hệ thống chiếu sáng thông minh, màn hình LED ngoài trời, điều khiển Dimming
+    End-to-End qua MQTT 5 mTLS, xác thực JWT/MFA 2 lớp, RBAC phân tách quyền, luồng
+    duyệt nội dung LED đa tầng (Draft -> Review -> Approved -> Scheduled -> Expired)
+    và phát khẩn cấp (Emergency Broadcast Override) có TTL tự động hết hạn.
 
-    Phạm vi được tổng hợp từ nhiệm vụ W5-BE, thiết kế SCRUM-19, mã nguồn
-    core_api.py/mock_cloud_service.py, giao thức MQTT5, command schemas và
-    migration TimescaleDB đã cung cấp. Các endpoint REST là hợp đồng API
-    đề xuất cho triển khai học thuật; cần nhóm xác nhận trước khi tích hợp.
-
-    RBAC baseline trong bản này được rút gọn thành 4 role theo W5: ADMIN,
-    OPERATOR, CONTENT_AUTHOR, CONTENT_APPROVER. OPERATOR được giả định có
-    quyền vận hành thiết bị và publish theo permission; AUDITOR độc lập trong
-    thiết kế W4 chưa được tách thành role riêng trong baseline này. Cần xác
-    nhận mapping này với Team Leader trước khi triển khai.
+    RBAC hỗ trợ 6 vai trò chuẩn hóa theo RFP SEC 02 & DSP 03:
+    ADMIN, OPERATOR, CONTENT_AUTHOR, CONTENT_APPROVER, CONTENT_PUBLISHER, AUDITOR.
+    Mọi thao tác tự phê duyệt (author == approver) đều bị chặn tuyệt đối (DSP 03).
 servers:
   - url: http://localhost:8000
     description: Local development
@@ -30,6 +25,7 @@ tags:
   - name: LED Content
   - name: Approval
   - name: Publication
+  - name: Emergency Broadcast
   - name: Administration
   - name: Audit
 security:
@@ -111,6 +107,46 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/User'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /api/v1/auth/mfa/enroll:
+    post:
+      tags: [Authentication]
+      operationId: enrollMfa
+      summary: Tạo khóa bí mật TOTP RFC 6238 (2FA) cho tài khoản hiện tại
+      responses:
+        '200':
+          description: Trả về TOTP secret và otpauth URI để thêm vào ứng dụng Authenticator
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MfaEnrollResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /api/v1/auth/mfa/verify:
+    post:
+      tags: [Authentication]
+      operationId: verifyMfa
+      summary: Xác minh mã TOTP 6 chữ số để kích hoạt xác thực 2 lớp
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MfaVerifyRequest'
+      responses:
+        '200':
+          description: Đã kích hoạt MFA thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  user_id: {type: string, format: uuid}
+                  mfa_enabled: {type: boolean}
+                  verified: {type: boolean}
         '401':
           $ref: '#/components/responses/Unauthorized'
 
@@ -472,6 +508,55 @@ paths:
         '422':
           $ref: '#/components/responses/ValidationError'
 
+  /api/v1/approvals:
+    get:
+      tags: [Approval]
+      operationId: listApprovals
+      summary: Liệt kê các yêu cầu phê duyệt nội dung LED trong phạm vi tenant/site
+      parameters:
+        - $ref: '#/components/parameters/TenantId'
+        - $ref: '#/components/parameters/SiteId'
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [pending, approved, rejected, invalidated]
+      responses:
+        '200':
+          description: Danh sách yêu cầu phê duyệt
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Approval'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /api/v1/approvals/{approvalId}:
+    get:
+      tags: [Approval]
+      operationId: getApproval
+      summary: Xem chi tiết một yêu cầu phê duyệt nội dung LED
+      parameters:
+        - $ref: '#/components/parameters/ApprovalId'
+        - $ref: '#/components/parameters/TenantId'
+        - $ref: '#/components/parameters/SiteId'
+      responses:
+        '200':
+          description: Chi tiết yêu cầu phê duyệt
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Approval'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
   /api/v1/approvals/{approvalId}/decision:
     post:
       tags: [Approval]
@@ -561,6 +646,29 @@ paths:
         '409':
           $ref: '#/components/responses/Conflict'
 
+  /api/v1/publications:
+    get:
+      tags: [Publication]
+      operationId: listPublications
+      summary: Liệt kê các phiên xuất bản playlist LED trong phạm vi tenant/site
+      parameters:
+        - $ref: '#/components/parameters/TenantId'
+        - $ref: '#/components/parameters/SiteId'
+      responses:
+        '200':
+          description: Danh sách phiên xuất bản
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Publication'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
   /api/v1/publications/{publicationId}:
     get:
       tags: [Publication]
@@ -582,6 +690,203 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
 
+  /api/v1/led/displays/{assetId}/playback:
+    get:
+      tags: [Publication]
+      operationId: getLedDisplayPlayback
+      summary: Tra cứu trạng thái phát thực tế của màn hình LED theo thứ tự ưu tiên CTL 03 (Emergency > Scheduled Playlist > Fallback)
+      parameters:
+        - $ref: '#/components/parameters/AssetId'
+        - $ref: '#/components/parameters/TenantId'
+        - $ref: '#/components/parameters/SiteId'
+      responses:
+        '200':
+          description: Trạng thái phát hiện hành của màn hình LED
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LedDisplayPlayback'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/v1/emergency/broadcast/challenge:
+    post:
+      tags: [Emergency Broadcast]
+      operationId: createEmergencyChallenge
+      summary: Bước 1 xác thực 2 lớp - Tạo challenge phát khẩn cấp (DSP 08, SEC 02)
+      parameters:
+        - $ref: '#/components/parameters/TenantId'
+        - $ref: '#/components/parameters/SiteId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EmergencyBroadcastPayload'
+      responses:
+        '201':
+          description: Đã tạo phiên challenge xác thực lớp 2 (hiệu lực 120 giây)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EmergencyChallenge'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+
+  /api/v1/emergency/broadcast/{challengeId}/confirm:
+    post:
+      tags: [Emergency Broadcast]
+      operationId: confirmEmergencyChallenge
+      summary: Bước 2 xác thực 2 lớp - Xác minh TOTP hoặc Dual-Control và kích hoạt Emergency Broadcast Override
+      parameters:
+        - $ref: '#/components/parameters/ChallengeId'
+        - $ref: '#/components/parameters/TenantId'
+        - $ref: '#/components/parameters/SiteId'
+        - $ref: '#/components/parameters/MfaCodeHeader'
+        - name: Idempotency-Key
+          in: header
+          required: false
+          schema:
+            type: string
+            maxLength: 128
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EmergencyConfirmRequest'
+      responses:
+        '202':
+          description: Đã kích hoạt phát khẩn cấp và đưa lệnh ghi đè ưu tiên cao vào MQTT outbox
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EmergencyBroadcast'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+
+  /api/v1/emergency/broadcast:
+    post:
+      tags: [Emergency Broadcast]
+      operationId: activateEmergencyDirect
+      summary: Kích hoạt trực tiếp Emergency Broadcast Override kèm xác thực 2 lớp bắt buộc (TOTP MFA hoặc Dual-Control)
+      parameters:
+        - $ref: '#/components/parameters/TenantId'
+        - $ref: '#/components/parameters/SiteId'
+        - $ref: '#/components/parameters/MfaCodeHeader'
+        - name: Idempotency-Key
+          in: header
+          required: false
+          schema:
+            type: string
+            maxLength: 128
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DirectEmergencyRequest'
+      responses:
+        '202':
+          description: Đã kích hoạt phát khẩn cấp
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EmergencyBroadcast'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+
+  /api/v1/emergency/broadcasts:
+    get:
+      tags: [Emergency Broadcast]
+      operationId: listEmergencyBroadcasts
+      summary: Liệt kê các phiên phát khẩn cấp (tự động cập nhật hết hạn TTL)
+      parameters:
+        - $ref: '#/components/parameters/TenantId'
+        - $ref: '#/components/parameters/SiteId'
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [active, expired, cancelled, superseded]
+      responses:
+        '200':
+          description: Danh sách phiên phát khẩn cấp
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/EmergencyBroadcast'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /api/v1/emergency/broadcasts/{broadcastId}:
+    get:
+      tags: [Emergency Broadcast]
+      operationId: getEmergencyBroadcast
+      summary: Xem chi tiết và TTL còn lại của phiên phát khẩn cấp
+      parameters:
+        - $ref: '#/components/parameters/BroadcastId'
+        - $ref: '#/components/parameters/TenantId'
+        - $ref: '#/components/parameters/SiteId'
+      responses:
+        '200':
+          description: Trạng thái phiên phát khẩn cấp
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EmergencyBroadcast'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/v1/emergency/broadcasts/{broadcastId}/cancel:
+    post:
+      tags: [Emergency Broadcast]
+      operationId: cancelEmergencyBroadcast
+      summary: Hủy sớm phiên phát khẩn cấp và khôi phục playlist bình thường
+      parameters:
+        - $ref: '#/components/parameters/BroadcastId'
+        - $ref: '#/components/parameters/TenantId'
+        - $ref: '#/components/parameters/SiteId'
+        - $ref: '#/components/parameters/MfaCodeHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EmergencyCancelRequest'
+      responses:
+        '200':
+          description: Đã hủy và gửi lệnh khôi phục playlist
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EmergencyBroadcast'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+
   /api/v1/roles:
     get:
       tags: [Administration]
@@ -596,6 +901,51 @@ paths:
                 type: array
                 items:
                   $ref: '#/components/schemas/Role'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /api/v1/users:
+    post:
+      tags: [Administration]
+      operationId: createUser
+      summary: Tạo tài khoản người dùng đa vai trò RBAC và tùy chọn bật TOTP MFA (ADMIN)
+      parameters:
+        - $ref: '#/components/parameters/TenantId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UserCreateRequest'
+      responses:
+        '201':
+          description: Tạo tài khoản thành công
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+    get:
+      tags: [Administration]
+      operationId: listUsers
+      summary: Liệt kê người dùng trong tenant (ADMIN/AUDITOR)
+      parameters:
+        - $ref: '#/components/parameters/TenantId'
+      responses:
+        '200':
+          description: Danh sách người dùng
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/User'
         '403':
           $ref: '#/components/responses/Forbidden'
 
@@ -668,6 +1018,28 @@ paths:
         '403':
           $ref: '#/components/responses/Forbidden'
 
+  /api/v1/audit-events/verify:
+    get:
+      tags: [Audit]
+      operationId: verifyAuditIntegrity
+      summary: Kiểm tra tính toàn vẹn chuỗi băm SHA-256 của nhật ký kiểm toán append-only (SEC 04)
+      parameters:
+        - $ref: '#/components/parameters/TenantId'
+      responses:
+        '200':
+          description: Kết quả kiểm tra toàn vẹn chuỗi băm
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  valid: {type: boolean}
+                  checked_events: {type: integer}
+                  total_chain_events: {type: integer}
+                  head_hash: {type: string}
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
 components:
   securitySchemes:
     bearerAuth:
@@ -725,6 +1097,29 @@ components:
       schema:
         type: string
         format: uuid
+    ChallengeId:
+      name: challengeId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    BroadcastId:
+      name: broadcastId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    MfaCodeHeader:
+      name: X-MFA-Code
+      in: header
+      required: false
+      description: Mã TOTP 6 chữ số RFC 6238 dùng cho xác thực lớp 2 khi không truyền trong body.
+      schema:
+        type: string
+        minLength: 6
+        maxLength: 12
     Page:
       name: page
       in: query
@@ -836,11 +1231,43 @@ components:
           type: array
           items:
             type: string
-            enum: [ADMIN, OPERATOR, CONTENT_AUTHOR, CONTENT_APPROVER]
+            enum: [ADMIN, OPERATOR, CONTENT_AUTHOR, CONTENT_APPROVER, CONTENT_PUBLISHER, AUDITOR]
         permissions:
           type: array
           items:
             type: string
+        mfa_enabled:
+          type: boolean
+    MfaEnrollResponse:
+      type: object
+      required: [user_id, mfa_secret, otpauth_uri, mfa_enabled]
+      properties:
+        user_id: {type: string, format: uuid}
+        mfa_secret: {type: string}
+        otpauth_uri: {type: string}
+        mfa_enabled: {type: boolean}
+        message: {type: string}
+    MfaVerifyRequest:
+      type: object
+      required: [mfa_code]
+      properties:
+        mfa_code: {type: string, minLength: 6, maxLength: 12}
+    UserCreateRequest:
+      type: object
+      required: [username, password, display_name, roles, site_ids]
+      properties:
+        username: {type: string, minLength: 3, maxLength: 80}
+        password: {type: string, format: password, minLength: 12, maxLength: 256}
+        display_name: {type: string, minLength: 1, maxLength: 120}
+        roles:
+          type: array
+          items:
+            type: string
+            enum: [ADMIN, OPERATOR, CONTENT_AUTHOR, CONTENT_APPROVER, CONTENT_PUBLISHER, AUDITOR]
+        site_ids:
+          type: array
+          items: {type: string, format: uuid}
+        enable_mfa: {type: boolean, default: false}
 
     Asset:
       type: object
@@ -1197,7 +1624,22 @@ components:
 
     ContentStatus:
       type: string
-      enum: [drafted, validated, approved, distributing, ready, active, expired, revoked, failed]
+      enum: [draft, review, approved, scheduled, active, expired, revoked, failed]
+    PlaylistItem:
+      type: object
+      required: [title, mediaUri, mediaType]
+      properties:
+        itemId: {type: string}
+        title: {type: string, maxLength: 200}
+        mediaUri: {type: string, format: uri}
+        mediaType: {type: string}
+        sha256: {type: string, minLength: 64, maxLength: 64}
+        fileSizeBytes: {type: integer, minimum: 1}
+        widthPx: {type: integer, minimum: 1}
+        heightPx: {type: integer, minimum: 1}
+        durationSec: {type: integer, minimum: 1}
+        transition: {type: string}
+        orderIndex: {type: integer, minimum: 0}
     ContentCreate:
       type: object
       required: [title, mediaUri, mediaType, targetIds, startAt, endAt, timeZone]
@@ -1213,6 +1655,22 @@ components:
           format: uri
         mediaType:
           type: string
+        fileSizeBytes:
+          type: integer
+          minimum: 1
+        widthPx:
+          type: integer
+          minimum: 1
+        heightPx:
+          type: integer
+          minimum: 1
+        durationSec:
+          type: integer
+          minimum: 1
+        playlistItems:
+          type: array
+          items:
+            $ref: '#/components/schemas/PlaylistItem'
         targetIds:
           type: array
           minItems: 1
@@ -1439,13 +1897,106 @@ components:
           type: string
           minLength: 3
           maxLength: 1000
+    EmergencyBroadcastPayload:
+      type: object
+      required: [title, message, authorityName, reason, targetIds, ttlSeconds]
+      properties:
+        title: {type: string, minLength: 1, maxLength: 120}
+        message: {type: string, minLength: 1, maxLength: 1000}
+        severity: {type: string, enum: [CRITICAL, HIGH, WARNING], default: CRITICAL}
+        authorityName: {type: string, minLength: 2, maxLength: 160}
+        reason: {type: string, minLength: 5, maxLength: 1000}
+        targetIds:
+          type: array
+          minItems: 1
+          items: {type: string, format: uuid}
+        ttlSeconds: {type: integer, minimum: 5, maximum: 86400}
+    EmergencyChallenge:
+      type: object
+      required: [challengeId, payloadHash, expiresAt, requiredSecondFactor]
+      properties:
+        challengeId: {type: string, format: uuid}
+        payloadHash: {type: string}
+        expiresAt: {type: string, format: date-time}
+        challengeTtlSeconds: {type: integer}
+        requiredSecondFactor:
+          type: array
+          items: {type: string}
+    EmergencyConfirmRequest:
+      type: object
+      required: [confirmOverride]
+      properties:
+        confirmOverride: {type: boolean}
+        mfaCode: {type: string, minLength: 6, maxLength: 12}
+        secondaryUsername: {type: string}
+        secondaryPassword: {type: string, format: password}
+        idempotencyKey: {type: string}
+    DirectEmergencyRequest:
+      allOf:
+        - $ref: '#/components/schemas/EmergencyBroadcastPayload'
+        - $ref: '#/components/schemas/EmergencyConfirmRequest'
+    EmergencyCancelRequest:
+      type: object
+      required: [reason]
+      properties:
+        reason: {type: string, minLength: 3, maxLength: 1000}
+        mfaCode: {type: string, minLength: 6, maxLength: 12}
+    EmergencyBroadcast:
+      type: object
+      required: [broadcastId, title, message, authorityName, reason, authMethod, ttlSeconds, remainingTtlSeconds, status, activatedAt, expiresAt]
+      properties:
+        broadcastId: {type: string, format: uuid}
+        challengeId: {type: string, format: uuid, nullable: true}
+        tenantId: {type: string, format: uuid}
+        siteId: {type: string, format: uuid}
+        title: {type: string}
+        message: {type: string}
+        severity: {type: string, enum: [CRITICAL, HIGH, WARNING]}
+        priority: {type: string, enum: [emergency]}
+        authorityName: {type: string}
+        reason: {type: string}
+        requestedBy: {type: string, format: uuid}
+        verifiedBy: {type: string, format: uuid}
+        authMethod: {type: string, enum: [totp_mfa, dual_control, challenge_totp, challenge_dual_control]}
+        ttlSeconds: {type: integer}
+        remainingTtlSeconds: {type: integer}
+        status: {type: string, enum: [active, expired, cancelled, superseded]}
+        activatedAt: {type: string, format: date-time}
+        expiresAt: {type: string, format: date-time}
+        endedAt: {type: string, format: date-time, nullable: true}
+        endReason: {type: string, nullable: true}
+        targets:
+          type: array
+          items:
+            type: object
+            properties:
+              assetId: {type: string, format: uuid}
+              state: {type: string}
+              overrideCommandId: {type: string, format: uuid, nullable: true}
+              restoreCommandId: {type: string, format: uuid, nullable: true}
+              previousContentId: {type: string, format: uuid, nullable: true}
+              previousManifestId: {type: string, format: uuid, nullable: true}
+              restoredAt: {type: string, format: date-time, nullable: true}
+    LedDisplayPlayback:
+      type: object
+      required: [assetId, assetCode, mode, overrideActive, serverTime]
+      properties:
+        assetId: {type: string, format: uuid}
+        assetCode: {type: string}
+        mode: {type: string, enum: [emergency_override, active_playlist, scheduled_playlist, fallback]}
+        overrideActive: {type: boolean}
+        activeEmergency: {type: object, nullable: true}
+        preemptedPlaylist: {type: object, nullable: true}
+        activePlaylist: {type: object, nullable: true}
+        fallbackPolicyId: {type: string, nullable: true}
+        serverTime: {type: string, format: date-time}
     Role:
       type: object
       required: [name, permissions]
       properties:
         name:
           type: string
-          enum: [ADMIN, OPERATOR, CONTENT_AUTHOR, CONTENT_APPROVER]
+          enum: [ADMIN, OPERATOR, CONTENT_AUTHOR, CONTENT_APPROVER, CONTENT_PUBLISHER, AUDITOR]
         description:
           type: string
         permissions:
@@ -1460,7 +2011,7 @@ components:
           type: array
           items:
             type: string
-            enum: [ADMIN, OPERATOR, CONTENT_AUTHOR, CONTENT_APPROVER]
+            enum: [ADMIN, OPERATOR, CONTENT_AUTHOR, CONTENT_APPROVER, CONTENT_PUBLISHER, AUDITOR]
         site_ids:
           type: array
           items:

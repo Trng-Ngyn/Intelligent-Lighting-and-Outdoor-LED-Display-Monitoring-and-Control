@@ -9,7 +9,14 @@ from app.core.config import settings
 from app.db import get_auth_session
 
 bearer_scheme = HTTPBearer()
-ALLOWED_ROLES = {"ADMIN", "OPERATOR", "CONTENT_AUTHOR", "CONTENT_APPROVER"}
+ALLOWED_ROLES = {
+    "ADMIN",
+    "OPERATOR",
+    "CONTENT_AUTHOR",
+    "CONTENT_APPROVER",
+    "CONTENT_PUBLISHER",
+    "AUDITOR",
+}
 
 
 def create_token(

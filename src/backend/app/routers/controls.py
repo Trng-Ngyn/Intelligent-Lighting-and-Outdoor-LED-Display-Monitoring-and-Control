@@ -1,29 +1,51 @@
+from datetime import datetime, timedelta, timezone
+import hashlib
+import json
+from typing import Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Header
-from pydantic import BaseModel, Field
+from fastapi import APIRouter, Depends, Header, HTTPException
+from pydantic import BaseModel, Field, model_validator
 from sqlalchemy.exc import SQLAlchemyError
 
 from app.core.security import require_roles
 from app.db import (
+    claim_idempotency_key,
     fetch_all_assets,
     get_idempotency_record,
-    claim_idempotency_key,
-    update_idempotency_response,
     release_idempotency_key,
+    update_idempotency_response,
 )
-import hashlib
-import json
 import core_api
 
 router = APIRouter()
 
+# In-memory command ledger fallback for standalone dev mode without staging outbox
+_DEV_COMMAND_STATUS: dict[str, dict] = {}
+
 
 class LightingDimRequest(BaseModel):
     asset_id: UUID
-    brightness: int = Field(ge=0, le=100)
+    brightness_pct: float | None = Field(default=None, ge=0, le=100)
+    brightness: int | None = Field(default=None, ge=0, le=100)
+    priority: Literal["operator", "approved_override", "emergency"] = "operator"
+    approval_ref: UUID | None = None
+    expires_in_seconds: int = Field(default=60, ge=1, le=3600)
     policy_version: str = Field(default="v1.0", min_length=1, max_length=80)
+    reason: str | None = Field(default=None, max_length=512)
 
+    @model_validator(mode="after")
+    def validate_fields(self):
+        if self.brightness_pct is None and self.brightness is None:
+            raise ValueError("Cần cung cấp brightness_pct hoặc brightness trong [0, 100]")
+        if self.priority in ("approved_override", "emergency") and self.approval_ref is None:
+            raise ValueError("priority 'approved_override'/'emergency' bắt buộc có approval_ref")
+        return self
+
+    @property
+    def target_brightness(self) -> int:
+        val = self.brightness_pct if self.brightness_pct is not None else self.brightness
+        return int(round(float(val)))
 
 
 @router.post("/dim", status_code=202)
@@ -36,12 +58,16 @@ def dim_lighting(
         raise HTTPException(status_code=503, detail="MQTT chua ket noi")
 
     key = idempotency_key.strip() if idempotency_key else None
-    if idempotency_key is not None and (not key or len(key) > 255):
+    if idempotency_key is not None and (not key or len(key) > 128):
         raise HTTPException(status_code=422, detail="Idempotency-Key khong hop le")
 
+    brightness = body.target_brightness
     request_data = {
         "asset_id": str(body.asset_id),
-        "brightness": body.brightness,
+        "brightness": brightness,
+        "priority": body.priority,
+        "approval_ref": str(body.approval_ref) if body.approval_ref else None,
+        "expires_in_seconds": body.expires_in_seconds,
         "policy_version": body.policy_version,
     }
     request_hash = hashlib.sha256(
@@ -109,7 +135,7 @@ def dim_lighting(
             raise HTTPException(status_code=409, detail="Idempotency-Key dang duoc su dung")
 
     try:
-        command_id = core_api.send_dim_command(str(asset_code), body.brightness)
+        command_id = core_api.send_dim_command(str(asset_code), brightness)
     except ValueError as exc:
         if key:
             release_idempotency_key(key, str(user["user_id"]), request_hash)
@@ -124,12 +150,29 @@ def dim_lighting(
             release_idempotency_key(key, str(user["user_id"]), request_hash)
         raise HTTPException(status_code=503, detail="Khong gui duoc lenh MQTT")
 
+    now = datetime.now(timezone.utc)
+    expires_at = now + timedelta(seconds=body.expires_in_seconds)
     response = {
         "status": "accepted",
+        "publish_status": "published",
+        "command_status": "pending",
         "command_id": command_id,
+        "correlation_id": command_id,
         "asset_id": str(body.asset_id),
         "asset_code": str(asset_code),
-        "brightness": body.brightness,
+        "brightness": brightness,
+        "brightness_pct": brightness,
+        "submitted_at": now.isoformat(),
+        "expires_at": expires_at.isoformat(),
+        "message": "Da gui lenh xuong MQTT broker; cho ket qua thuc thi tu thiet bi",
+    }
+    _DEV_COMMAND_STATUS[str(command_id)] = {
+        "command_id": str(command_id),
+        "asset_id": str(body.asset_id),
+        "status": "pending",
+        "result": None,
+        "updated_at": now.isoformat(),
+        "expires_at": expires_at.isoformat(),
     }
 
     if key:
@@ -149,3 +192,17 @@ def dim_lighting(
             )
 
     return response
+
+
+@router.get("/commands/{command_id}")
+def get_lighting_command(
+    command_id: UUID,
+    user: dict = Depends(require_roles("ADMIN", "OPERATOR")),
+):
+    record = _DEV_COMMAND_STATUS.get(str(command_id))
+    if record is None:
+        raise HTTPException(status_code=404, detail="Khong tim thay lenh dieu khien")
+    if record["status"] == "pending" and datetime.now(timezone.utc) > datetime.fromisoformat(record["expires_at"]):
+        record["status"] = "expired"
+        record["updated_at"] = datetime.now(timezone.utc).isoformat()
+    return record

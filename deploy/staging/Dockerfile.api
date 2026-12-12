@@ -4,7 +4,7 @@ ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=/app/src:/app/src/ba
 COPY requirements-w5.txt requirements-staging.txt ./
 COPY src/ingestion/requirements.txt src/ingestion/requirements.txt
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends openssl \
+    && apt-get install -y --no-install-recommends openssl tzdata \
     && rm -rf /var/lib/apt/lists/* \
     && pip install --no-cache-dir -r requirements-staging.txt \
     && useradd -u 10001 -M app

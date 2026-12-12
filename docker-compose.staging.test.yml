@@ -14,7 +14,7 @@ services:
       MQTT_CA_FILE: /run/pki/ca.crt
       MQTT_CERT_FILE: /run/pki/client.crt
       MQTT_KEY_FILE: /run/pki/client.key
-    secrets: [db_admin,signing,operator_password]
+    secrets: [db_admin,signing,operator_password,mfa_totp]
     volumes:
       - ${STAGING_DIR:-./.staging}/registry.json:/run/config/registry.json:ro
       - ${STAGING_DIR:-./.staging}/pki/svc-test/ca.crt:/run/pki/ca.crt:ro

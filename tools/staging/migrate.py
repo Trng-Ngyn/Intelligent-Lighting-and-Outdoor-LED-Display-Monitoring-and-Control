@@ -49,11 +49,15 @@ def migrate():
                         sql.Identifier(os.environ["PGDATABASE"]), sql.Identifier(role)))
                     conn.execute(sql.SQL("GRANT USAGE ON SCHEMA lighting TO {}").format(sql.Identifier(role)))
                 conn.execute("GRANT SELECT ON ALL TABLES IN SCHEMA lighting TO pccom_api")
-                conn.execute("GRANT INSERT ON lighting.ai_alerts TO pccom_api")
+                conn.execute("GRANT INSERT ON lighting.ai_alerts,lighting.audit_events TO pccom_api")
                 conn.execute("GRANT SELECT ON lighting.ai_command_context TO pccom_ai")
                 conn.execute("""
-                    GRANT INSERT,UPDATE,DELETE ON lighting.auth_sessions TO pccom_api;
-                    GRANT INSERT,UPDATE ON lighting.staging_commands,lighting.staging_requests,lighting.staging_audit TO pccom_api;
+                    GRANT INSERT,UPDATE,DELETE ON lighting.auth_sessions,lighting.users_roles TO pccom_api;
+                    GRANT INSERT,UPDATE ON lighting.users,lighting.staging_commands,lighting.staging_requests,
+                        lighting.staging_audit,lighting.led_contents,lighting.led_approvals,
+                        lighting.led_publications,lighting.led_publication_targets,lighting.led_commands,
+                        lighting.emergency_challenges,lighting.emergency_broadcasts,
+                        lighting.emergency_broadcast_targets TO pccom_api;
                     GRANT USAGE,SELECT ON ALL SEQUENCES IN SCHEMA lighting TO pccom_api;
                     GRANT SELECT ON lighting.assets,lighting.ingestion_bindings TO pccom_ingestion;
                     GRANT SELECT,INSERT,UPDATE ON lighting.telemetry_lighting,lighting.telemetry_led,

@@ -1,4 +1,5 @@
 import json
+import os
 from datetime import datetime, timezone
 
 from sqlalchemy import create_engine, text
@@ -6,13 +7,16 @@ from sqlalchemy.engine import Engine
 from .core.config import settings
 
 _engine: Engine | None = None
+_engine_url: str | None = None
 
 def get_engine() -> Engine:
-    global _engine
-    if not settings.database_url:
+    global _engine, _engine_url
+    url = os.getenv("DATABASE_URL") or settings.database_url
+    if not url:
         raise RuntimeError("Chưa cấu hình DATABASE_URL trong file .env")
-    if _engine is None:
-        _engine = create_engine(settings.database_url, pool_pre_ping=True)
+    if _engine is None or _engine_url != url:
+        _engine = create_engine(url, pool_pre_ping=True)
+        _engine_url = url
     return _engine
 
 
@@ -428,3 +432,70 @@ def revoke_auth_session(session_id: str):
         })
 
     return result.rowcount == 1
+
+
+def get_user_by_username(username: str):
+    query = text("""
+        SELECT user_id, username, display_name, password_hash,
+               mfa_secret, mfa_enabled, is_active
+        FROM lighting.users
+        WHERE username = :username
+        LIMIT 1
+    """)
+    try:
+        with get_engine().connect() as conn:
+            row = conn.execute(query, {"username": username}).mappings().first()
+        return dict(row) if row else None
+    except Exception:
+        return None
+
+
+def get_user_by_id(user_id: str):
+    query = text("""
+        SELECT user_id, username, display_name, password_hash,
+               mfa_secret, mfa_enabled, is_active
+        FROM lighting.users
+        WHERE user_id = CAST(:user_id AS uuid)
+        LIMIT 1
+    """)
+    try:
+        with get_engine().connect() as conn:
+            row = conn.execute(query, {"user_id": str(user_id)}).mappings().first()
+        return dict(row) if row else None
+    except Exception:
+        return None
+
+
+def get_user_roles(user_id: str) -> list[str]:
+    query = text("""
+        SELECT DISTINCT role_code
+        FROM lighting.users_roles
+        WHERE user_id = CAST(:user_id AS uuid)
+        ORDER BY role_code
+    """)
+    try:
+        with get_engine().connect() as conn:
+            rows = conn.execute(query, {"user_id": str(user_id)}).fetchall()
+        return [r[0] for r in rows]
+    except Exception:
+        return []
+
+
+def upsert_user_mfa(user_id: str, username: str, display_name: str, password_hash: str, mfa_secret: str, mfa_enabled: bool):
+    query = text("""
+        INSERT INTO lighting.users (user_id, username, display_name, password_hash, mfa_secret, mfa_enabled)
+        VALUES (CAST(:user_id AS uuid), :username, :display_name, :password_hash, :mfa_secret, :mfa_enabled)
+        ON CONFLICT (user_id) DO UPDATE SET
+            mfa_secret = EXCLUDED.mfa_secret,
+            mfa_enabled = EXCLUDED.mfa_enabled,
+            updated_at = NOW()
+    """)
+    with get_engine().begin() as conn:
+        conn.execute(query, {
+            "user_id": str(user_id),
+            "username": username,
+            "display_name": display_name,
+            "password_hash": password_hash,
+            "mfa_secret": mfa_secret,
+            "mfa_enabled": mfa_enabled,
+        })
