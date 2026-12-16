@@ -67,7 +67,10 @@ docker compose --env-file .staging/compose.env -f docker-compose.staging.yml up 
 ```
 
 ### N?u demo d?ng `LGT_NODE_004` (khuy?n ngh? cho LGT_04)
-- T?o registry c? `LGT_NODE_004` (s?a t?m file registry ho?c t?o file JSON t??ng t? `tools/staging/w6_registry.py` output) r?i bootstrap v?i `--registry`.
+```powershell
+& '.\.venv\Scripts\python.exe' tools\staging\w6_registry.py --device-code LGT_NODE_004 --out generated\w8-registry.json
+& '.\.venv\Scripts\python.exe' tools\staging\bootstrap.py --host $ip --registry generated\w8-registry.json
+```
 - T?o provisioning frame v?i `--device-id LGT_NODE_004`.
 - ??m b?o cert/device identity v? topic d?ng c?ng `LGT_NODE_004`.
 
