@@ -217,7 +217,7 @@ void pccom_ingestion_task(void *arg)
     for (;;) {
         (void)esp_task_wdt_reset();
 
-        /* Drain GPIO at 50ms cadence even between 10s telemetry samples so a
+        /* Drain GPIO at a fixed cadence even between 10s telemetry samples so a
          * vehicle enter/exit alert is not delayed by the telemetry interval. */
         const uint32_t now_ms = monotonic_ms();
         pccom_vehicle_event_t event;
@@ -226,7 +226,7 @@ void pccom_ingestion_task(void *arg)
                                   event);
         }
 
-        if (xQueueReceive(ctx->sample_queue, &req, pdMS_TO_TICKS(50)) != pdTRUE) {
+        if (xQueueReceive(ctx->sample_queue, &req, pdMS_TO_TICKS(PCCOM_SENSOR_POLL_MS)) != pdTRUE) {
             continue;
         }
 

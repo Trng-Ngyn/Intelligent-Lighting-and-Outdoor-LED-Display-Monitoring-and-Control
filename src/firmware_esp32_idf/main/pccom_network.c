@@ -508,9 +508,13 @@ static esp_err_t start_wifi_and_time(pccom_context_t *ctx)
             log_runtime_counters();
         }
         if (waited_ms >= PCCOM_NET_WAIT_TIMEOUT_MS) {
-            ESP_LOGE(TAG, "timeout chờ WiFi+SNTP sau %dms; dừng Network Manager",
+            ESP_LOGW(TAG,
+                     "timeout ch? WiFi+SNTP sau %dms; ti?p t?c retry ?? t? ph?c h?i cho demo",
                      waited_ms);
-            return ESP_ERR_TIMEOUT;
+            waited_ms = 0;
+            wifi_retry_at = PCCOM_WIFI_RETRY_MS;
+            sntp_retry_at = PCCOM_SNTP_RETRY_MS;
+            log_at = PCCOM_STATS_LOG_MS;
         }
     }
 }
