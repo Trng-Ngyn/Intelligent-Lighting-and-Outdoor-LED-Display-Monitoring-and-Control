@@ -1,0 +1,10 @@
+# Proposed configuration for SCRUM-56.
+# Not installed on live Staging.
+# Requires release approval and image ID verification.
+
+[Service]
+ExecStart=
+ExecStart=/usr/bin/docker compose --project-name pccom-staging --env-file .staging/compose.env -f docker-compose.staging.yml -f /etc/pccom/releases/20261216-r1/compose.freeze.yml up -d --no-build --pull never --wait --wait-timeout 300
+
+ExecStop=
+ExecStop=/usr/bin/docker compose --project-name pccom-staging --env-file .staging/compose.env -f docker-compose.staging.yml -f /etc/pccom/releases/20261216-r1/compose.freeze.yml stop --timeout 30

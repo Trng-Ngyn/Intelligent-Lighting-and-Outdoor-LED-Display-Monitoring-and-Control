@@ -1,0 +1,110 @@
+===== DEPLOYMENT DRILL - ATTEMPT 2 =====
+2026-12-16T08:49:57+00:00
+===== RESOURCE PREFLIGHT =====
+               total        used        free      shared  buff/cache   available
+Mem:           3.8Gi       1.6Gi       195Mi        58Mi       2.3Gi       2.2Gi
+Swap:             0B          0B          0B
+Filesystem      Size  Used Avail Use% Mounted on
+/dev/root        61G   15G   46G  25% /
+===== ISOLATION VALIDATION =====
+PASS | api | isolated configuration
+PASS | ingestion | isolated configuration
+PASS | migrate | isolated configuration
+PASS | mosquitto | isolated configuration
+PASS | timescaledb | isolated configuration
+PASS | verify | isolated configuration
+PASS | web | isolated configuration
+Active services: 7
+ISOLATION VALIDATION: PASS
+===== DEPLOYMENT RETRY START =====
+2026-12-16T08:49:58+00:00
+ Container pccom-w8-deploy-drill-mosquitto-1 Starting 
+ Container pccom-w8-deploy-drill-timescaledb-1 Starting 
+ Container pccom-w8-deploy-drill-mosquitto-1 Started 
+ Container pccom-w8-deploy-drill-mosquitto-1 Waiting 
+ Container pccom-w8-deploy-drill-timescaledb-1 Started 
+ Container pccom-w8-deploy-drill-timescaledb-1 Waiting 
+ Container pccom-w8-deploy-drill-timescaledb-1 Healthy 
+ Container pccom-w8-deploy-drill-migrate-1 Starting 
+ Container pccom-w8-deploy-drill-migrate-1 Started 
+ Container pccom-w8-deploy-drill-migrate-1 Waiting 
+ Container pccom-w8-deploy-drill-migrate-1 Exited 
+ Container pccom-w8-deploy-drill-mosquitto-1 Healthy 
+ Container pccom-w8-deploy-drill-api-1 Starting 
+ Container pccom-w8-deploy-drill-ingestion-1 Starting 
+ Container pccom-w8-deploy-drill-api-1 Started 
+ Container pccom-w8-deploy-drill-api-1 Waiting 
+ Container pccom-w8-deploy-drill-ingestion-1 Started 
+ Container pccom-w8-deploy-drill-api-1 Healthy 
+ Container pccom-w8-deploy-drill-web-1 Starting 
+ Container pccom-w8-deploy-drill-web-1 Started 
+ Container pccom-w8-deploy-drill-migrate-1 Waiting 
+ Container pccom-w8-deploy-drill-api-1 Waiting 
+ Container pccom-w8-deploy-drill-mosquitto-1 Waiting 
+ Container pccom-w8-deploy-drill-timescaledb-1 Waiting 
+ Container pccom-w8-deploy-drill-ingestion-1 Waiting 
+ Container pccom-w8-deploy-drill-web-1 Waiting 
+ Container pccom-w8-deploy-drill-migrate-1 Exited 
+ Container pccom-w8-deploy-drill-ingestion-1 Healthy 
+ Container pccom-w8-deploy-drill-api-1 Healthy 
+ Container pccom-w8-deploy-drill-mosquitto-1 Healthy 
+ Container pccom-w8-deploy-drill-timescaledb-1 Healthy 
+ Container pccom-w8-deploy-drill-web-1 Healthy 
+===== DRILL CONTAINER STATUS =====
+NAME                                  IMAGE                                       COMMAND                  SERVICE       CREATED         STATUS                      PORTS
+pccom-w8-deploy-drill-api-1           pccom-w8-baseline/api:20261216-r1           "uvicorn staging_api…"   api           5 minutes ago   Up 21 seconds (healthy)     
+pccom-w8-deploy-drill-ingestion-1     pccom-w8-baseline/ingestion:20261216-r1     "python -m ingestion…"   ingestion     5 minutes ago   Up 21 seconds (healthy)     
+pccom-w8-deploy-drill-migrate-1       pccom-w8-baseline/migrate:20261216-r1       "python tools/stagin…"   migrate       5 minutes ago   Exited (0) 24 seconds ago   
+pccom-w8-deploy-drill-mosquitto-1     pccom-w8-baseline/mosquitto:20261216-r1     "/docker-entrypoint.…"   mosquitto     5 minutes ago   Up 32 seconds (healthy)     1883/tcp
+pccom-w8-deploy-drill-timescaledb-1   pccom-w8-baseline/timescaledb:20261216-r1   "docker-entrypoint.s…"   timescaledb   5 minutes ago   Up 32 seconds (healthy)     5432/tcp
+pccom-w8-deploy-drill-web-1           pccom-w8-baseline/web:20261216-r1           "/docker-entrypoint.…"   web           5 minutes ago   Up 10 seconds (healthy)     80/tcp
+===== MIGRATION RESULT =====
+Migration exit code: 0
+DATABASE MIGRATION: PASS
+===== FASTAPI HEALTH =====
+{'database': 'ok', 'mqtt': True}
+FASTAPI HEALTH: PASS
+===== INTERNAL HTTPS HEALTH =====
+ok
+WEB HEALTH: PASS
+Core deployment retry duration: 33 seconds
+===== LED AND EMERGENCY WORKFLOW =====
+ Container pccom-w8-deploy-drill-verify-run-866d3d258c6e Creating 
+ Container pccom-w8-deploy-drill-verify-run-866d3d258c6e Created 
+{
+  "w7_staging_acceptance": "PASS",
+  "led_state_machine": "draft->review->approved->scheduled->active->expired",
+  "anti_self_approval_enforced": true,
+  "emergency_2fa_and_ttl_restore": true,
+  "openapi_dimming_e2e_verified": true,
+  "audit_hash_chain_valid": true,
+  "audit_events_checked": 22
+}
+Deployment and verification duration: 54 seconds
+===== RESOURCE USAGE =====
+CONTAINER ID   NAME                                  CPU %     MEM USAGE / LIMIT   MEM %     NET I/O           BLOCK I/O         PIDS
+37791dc2db94   pccom-w8-deploy-drill-api-1           0.35%     89.39MiB / 384MiB   23.28%    917kB / 847kB     33.1MB / 0B       10
+47e1dd02f39a   pccom-w8-deploy-drill-ingestion-1     0.10%     31.7MiB / 192MiB    16.51%    59.3kB / 56.2kB   766kB / 0B        3
+23dc629624d3   pccom-w8-deploy-drill-mosquitto-1     0.02%     1.977MiB / 128MiB   1.54%     31.1kB / 35.1kB   12.3kB / 36.9kB   1
+e446ddcb5df3   pccom-w8-deploy-drill-timescaledb-1   5.56%     43.77MiB / 768MiB   5.70%     722kB / 869kB     3.48MB / 3.95MB   12
+e10ac6484729   pccom-w8-deploy-drill-web-1           0.00%     4.145MiB / 96MiB    4.32%     936B / 126B       1.29MB / 12.3kB   2
+===== STOP ISOLATED DRILL =====
+ Container pccom-w8-deploy-drill-web-1 Stopping 
+ Container pccom-w8-deploy-drill-ingestion-1 Stopping 
+ Container pccom-w8-deploy-drill-web-1 Stopped 
+ Container pccom-w8-deploy-drill-api-1 Stopping 
+ Container pccom-w8-deploy-drill-ingestion-1 Stopped 
+ Container pccom-w8-deploy-drill-api-1 Stopped 
+ Container pccom-w8-deploy-drill-mosquitto-1 Stopping 
+ Container pccom-w8-deploy-drill-migrate-1 Stopping 
+ Container pccom-w8-deploy-drill-migrate-1 Stopped 
+ Container pccom-w8-deploy-drill-timescaledb-1 Stopping 
+ Container pccom-w8-deploy-drill-mosquitto-1 Stopped 
+ Container pccom-w8-deploy-drill-timescaledb-1 Stopped 
+===== LIVE STAGING HEALTH =====
+2026-12-16T08:46:13+00:00 | Containers=15/15 | Unhealthy=0 | HTTPS=ok | PASS
+2026-12-16T08:47:14+00:00 | Containers=15/15 | Unhealthy=0 | HTTPS=ok | PASS
+2026-12-16T08:48:15+00:00 | Containers=15/15 | Unhealthy=0 | HTTPS=ok | PASS
+2026-12-16T08:49:16+00:00 | Containers=15/15 | Unhealthy=0 | HTTPS=ok | PASS
+2026-12-16T08:50:17+00:00 | Containers=15/15 | Unhealthy=0 | HTTPS=ok | PASS
+CORE DEPLOYMENT AND WORKFLOW DRILL: PASS

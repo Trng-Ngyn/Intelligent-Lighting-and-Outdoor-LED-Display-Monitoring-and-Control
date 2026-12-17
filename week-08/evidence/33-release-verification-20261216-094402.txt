@@ -1,0 +1,35 @@
+===== RELEASE BASELINE VERIFICATION =====
+2026-12-16T09:44:02.819381+00:00
+Release: 20261216-r1
+
+===== COMPOSE INTEGRITY =====
+Expected: 1271068239d971df24211673729e98a97ccecf21e2f05b0d2eba0a929e65ff00
+Actual:   1271068239d971df24211673729e98a97ccecf21e2f05b0d2eba0a929e65ff00
+COMPOSE INTEGRITY: PASS
+
+===== IMAGE AND CONTAINER VERIFICATION =====
+PASS | adaptive | running | sha256:f97c4538d999134d4
+PASS | ai-inference | running | sha256:617f018dc0bde60d0
+PASS | ai-telemetry-adapter | running | sha256:f97c4538d999134d4
+PASS | alloy | running | sha256:9acc2529bc1edb7f5
+PASS | api | running | sha256:f97c4538d999134d4
+PASS | cadvisor | running | sha256:f40e65878e25c2e78
+PASS | grafana | running | sha256:b5b59bfc7561634c2
+PASS | ingestion | running | sha256:f97c4538d999134d4
+PASS | loki | running | sha256:c316b7c7589a5eeca
+PASS | migrate | exited | sha256:f97c4538d999134d4
+PASS | mosquitto | running | sha256:5536f54a41a0c1991
+PASS | portainer | running | sha256:18616fff2998f8ca0
+PASS | prometheus | running | sha256:63805ebb8d2b39201
+PASS | socket-proxy | running | sha256:3400c429c5f9e1b21
+PASS | timescaledb | running | sha256:6a6b7d7a346d7c6be
+PASS | web | running | sha256:057d6e541f0d7c65d
+
+===== SUMMARY =====
+Service count: 16
+Running services: 15
+Completed migration: 1
+Unique images: 12
+IMAGE DRIFT: NONE
+FROZEN TAG DRIFT: NONE
+RELEASE BASELINE VERIFICATION: PASS

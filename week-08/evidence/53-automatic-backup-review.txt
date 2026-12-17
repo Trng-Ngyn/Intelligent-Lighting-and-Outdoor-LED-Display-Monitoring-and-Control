@@ -1,0 +1,93 @@
+===== BACKUP TIMER =====
+NEXT                        LEFT LAST                              PASSED UNIT                  ACTIVATES
+Thu 2026-12-17 12:00:00 UTC   8h Thu 2026-12-17 00:00:07 UTC 3h 59min ago pccom-w8-backup.timer pccom-w8-backup.service
+
+1 timers listed.
+===== BACKUP SERVICE STATUS =====
+Result=success
+ExecMainStartTimestamp=Thu 2026-12-17 00:00:07 UTC
+ExecMainExitTimestamp=Thu 2026-12-17 00:00:09 UTC
+ExecMainStatus=0
+===== AUTOMATIC BACKUP HISTORY =====
+Dec 16 12:00:23 pccom-staging-w7 systemd[1]: Starting pccom-w8-backup.service - PCCOM W8 Staging Periodic Backup...
+Dec 16 12:00:23 pccom-staging-w7 pccom-w8-periodic-backup[4000714]: ===== PERIODIC BACKUP START =====
+Dec 16 12:00:23 pccom-staging-w7 pccom-w8-periodic-backup[4000721]: 2026-12-16T12:00:23+00:00
+Dec 16 12:00:23 pccom-staging-w7 pccom-w8-periodic-backup[4000714]: ===== DISK PREFLIGHT =====
+Dec 16 12:00:23 pccom-staging-w7 pccom-w8-periodic-backup[4000727]: Filesystem      Size  Used Avail Use% Mounted on
+Dec 16 12:00:23 pccom-staging-w7 pccom-w8-periodic-backup[4000727]: /dev/root        61G   17G   45G  28% /
+Dec 16 12:00:23 pccom-staging-w7 pccom-w8-periodic-backup[4000714]: ===== DATABASE BACKUP =====
+Dec 16 12:00:23 pccom-staging-w7 pccom-w8-periodic-backup[4000749]: pg_dump: warning: there are circular foreign-key constraints on this table:
+Dec 16 12:00:23 pccom-staging-w7 pccom-w8-periodic-backup[4000749]: pg_dump: detail: continuous_agg
+Dec 16 12:00:23 pccom-staging-w7 pccom-w8-periodic-backup[4000749]: pg_dump: hint: You might not be able to restore the dump without using --disable-triggers or temporarily dropping the constraints.
+Dec 16 12:00:23 pccom-staging-w7 pccom-w8-periodic-backup[4000749]: pg_dump: hint: Consider using a full dump instead of a --data-only dump to avoid this problem.
+Dec 16 12:00:24 pccom-staging-w7 pccom-w8-periodic-backup[4000714]: DATABASE BACKUP: PASS
+Dec 16 12:00:24 pccom-staging-w7 pccom-w8-periodic-backup[4000714]: ===== DATABASE ROLES =====
+Dec 16 12:00:24 pccom-staging-w7 pccom-w8-periodic-backup[4000714]: DATABASE ROLES BACKUP: PASS
+Dec 16 12:00:24 pccom-staging-w7 pccom-w8-periodic-backup[4000714]: ===== SOURCE AND RUNTIME =====
+Dec 16 12:00:24 pccom-staging-w7 pccom-w8-periodic-backup[4000714]: SOURCE RUNTIME BACKUP: PASS
+Dec 16 12:00:24 pccom-staging-w7 pccom-w8-periodic-backup[4000714]: ===== LED MEDIA =====
+Dec 16 12:00:24 pccom-staging-w7 pccom-w8-periodic-backup[4000714]: LED MEDIA BACKUP: PASS
+Dec 16 12:00:24 pccom-staging-w7 pccom-w8-periodic-backup[4000714]: ===== IMAGE INVENTORY =====
+Dec 16 12:00:25 pccom-staging-w7 pccom-w8-periodic-backup[4000714]: ===== BACKUP INTEGRITY =====
+Dec 16 12:00:25 pccom-staging-w7 pccom-w8-periodic-backup[4001004]: ./backup-completed.txt: OK
+Dec 16 12:00:25 pccom-staging-w7 pccom-w8-periodic-backup[4001004]: ./database-backup-end.txt: OK
+Dec 16 12:00:25 pccom-staging-w7 pccom-w8-periodic-backup[4001004]: ./database-backup-start.txt: OK
+Dec 16 12:00:25 pccom-staging-w7 pccom-w8-periodic-backup[4001004]: ./database-globals.sql: OK
+Dec 16 12:00:25 pccom-staging-w7 pccom-w8-periodic-backup[4001004]: ./database-restore-list.txt: OK
+Dec 16 12:00:25 pccom-staging-w7 pccom-w8-periodic-backup[4001004]: ./image-inventory.txt: OK
+Dec 16 12:00:25 pccom-staging-w7 pccom-w8-periodic-backup[4001004]: ./led-media.tar.gz: OK
+Dec 16 12:00:25 pccom-staging-w7 pccom-w8-periodic-backup[4001004]: ./pccom_staging.dump: OK
+Dec 16 12:00:25 pccom-staging-w7 pccom-w8-periodic-backup[4001004]: ./source-runtime.tar.gz: OK
+Dec 16 12:00:25 pccom-staging-w7 pccom-w8-periodic-backup[4000714]: ===== BACKUP SUMMARY =====
+Dec 16 12:00:25 pccom-staging-w7 pccom-w8-periodic-backup[4001007]: 2026-12-16T12:00:25+00:00
+Dec 16 12:00:25 pccom-staging-w7 pccom-w8-periodic-backup[4001008]: 4.5M        /var/backups/pccom-w8/20261216-120023
+Dec 16 12:00:25 pccom-staging-w7 pccom-w8-periodic-backup[4000714]: Backup directory: /var/backups/pccom-w8/20261216-120023
+Dec 16 12:00:25 pccom-staging-w7 pccom-w8-periodic-backup[4000714]: PERIODIC BACKUP: PASS
+Dec 16 12:00:25 pccom-staging-w7 systemd[1]: pccom-w8-backup.service: Deactivated successfully.
+Dec 16 12:00:25 pccom-staging-w7 systemd[1]: Finished pccom-w8-backup.service - PCCOM W8 Staging Periodic Backup.
+Dec 16 12:00:25 pccom-staging-w7 systemd[1]: pccom-w8-backup.service: Consumed 1.151s CPU time.
+Dec 17 00:00:07 pccom-staging-w7 systemd[1]: Starting pccom-w8-backup.service - PCCOM W8 Staging Periodic Backup...
+Dec 17 00:00:07 pccom-staging-w7 pccom-w8-periodic-backup[496487]: ===== PERIODIC BACKUP START =====
+Dec 17 00:00:07 pccom-staging-w7 pccom-w8-periodic-backup[496497]: 2026-12-17T00:00:07+00:00
+Dec 17 00:00:07 pccom-staging-w7 pccom-w8-periodic-backup[496487]: ===== DISK PREFLIGHT =====
+Dec 17 00:00:07 pccom-staging-w7 pccom-w8-periodic-backup[496500]: Filesystem      Size  Used Avail Use% Mounted on
+Dec 17 00:00:07 pccom-staging-w7 pccom-w8-periodic-backup[496500]: /dev/root        61G   17G   45G  28% /
+Dec 17 00:00:07 pccom-staging-w7 pccom-w8-periodic-backup[496487]: ===== DATABASE BACKUP =====
+Dec 17 00:00:08 pccom-staging-w7 pccom-w8-periodic-backup[496541]: pg_dump: warning: there are circular foreign-key constraints on this table:
+Dec 17 00:00:08 pccom-staging-w7 pccom-w8-periodic-backup[496541]: pg_dump: detail: continuous_agg
+Dec 17 00:00:08 pccom-staging-w7 pccom-w8-periodic-backup[496541]: pg_dump: hint: You might not be able to restore the dump without using --disable-triggers or temporarily dropping the constraints.
+Dec 17 00:00:08 pccom-staging-w7 pccom-w8-periodic-backup[496541]: pg_dump: hint: Consider using a full dump instead of a --data-only dump to avoid this problem.
+Dec 17 00:00:08 pccom-staging-w7 pccom-w8-periodic-backup[496487]: DATABASE BACKUP: PASS
+Dec 17 00:00:08 pccom-staging-w7 pccom-w8-periodic-backup[496487]: ===== DATABASE ROLES =====
+Dec 17 00:00:08 pccom-staging-w7 pccom-w8-periodic-backup[496487]: DATABASE ROLES BACKUP: PASS
+Dec 17 00:00:08 pccom-staging-w7 pccom-w8-periodic-backup[496487]: ===== SOURCE AND RUNTIME =====
+Dec 17 00:00:09 pccom-staging-w7 pccom-w8-periodic-backup[496487]: SOURCE RUNTIME BACKUP: PASS
+Dec 17 00:00:09 pccom-staging-w7 pccom-w8-periodic-backup[496487]: ===== LED MEDIA =====
+Dec 17 00:00:09 pccom-staging-w7 pccom-w8-periodic-backup[496487]: LED MEDIA BACKUP: PASS
+Dec 17 00:00:09 pccom-staging-w7 pccom-w8-periodic-backup[496487]: ===== IMAGE INVENTORY =====
+Dec 17 00:00:09 pccom-staging-w7 pccom-w8-periodic-backup[496487]: ===== BACKUP INTEGRITY =====
+Dec 17 00:00:09 pccom-staging-w7 pccom-w8-periodic-backup[496829]: ./backup-completed.txt: OK
+Dec 17 00:00:09 pccom-staging-w7 pccom-w8-periodic-backup[496829]: ./database-backup-end.txt: OK
+Dec 17 00:00:09 pccom-staging-w7 pccom-w8-periodic-backup[496829]: ./database-backup-start.txt: OK
+Dec 17 00:00:09 pccom-staging-w7 pccom-w8-periodic-backup[496829]: ./database-globals.sql: OK
+Dec 17 00:00:09 pccom-staging-w7 pccom-w8-periodic-backup[496829]: ./database-restore-list.txt: OK
+Dec 17 00:00:09 pccom-staging-w7 pccom-w8-periodic-backup[496829]: ./image-inventory.txt: OK
+Dec 17 00:00:09 pccom-staging-w7 pccom-w8-periodic-backup[496829]: ./led-media.tar.gz: OK
+Dec 17 00:00:09 pccom-staging-w7 pccom-w8-periodic-backup[496829]: ./pccom_staging.dump: OK
+Dec 17 00:00:09 pccom-staging-w7 pccom-w8-periodic-backup[496829]: ./source-runtime.tar.gz: OK
+Dec 17 00:00:09 pccom-staging-w7 pccom-w8-periodic-backup[496487]: ===== BACKUP SUMMARY =====
+Dec 17 00:00:09 pccom-staging-w7 pccom-w8-periodic-backup[496832]: 2026-12-17T00:00:09+00:00
+Dec 17 00:00:09 pccom-staging-w7 pccom-w8-periodic-backup[496833]: 4.5M        /var/backups/pccom-w8/20261217-000007
+Dec 17 00:00:09 pccom-staging-w7 pccom-w8-periodic-backup[496487]: Backup directory: /var/backups/pccom-w8/20261217-000007
+Dec 17 00:00:09 pccom-staging-w7 pccom-w8-periodic-backup[496487]: PERIODIC BACKUP: PASS
+Dec 17 00:00:09 pccom-staging-w7 systemd[1]: pccom-w8-backup.service: Deactivated successfully.
+Dec 17 00:00:09 pccom-staging-w7 systemd[1]: Finished pccom-w8-backup.service - PCCOM W8 Staging Periodic Backup.
+Dec 17 00:00:09 pccom-staging-w7 systemd[1]: pccom-w8-backup.service: Consumed 1.154s CPU time.
+===== BACKUP DIRECTORIES =====
+total 16K
+drwx------ 2 root root 4.0K Dec 16 09:42 20261216-094200
+drwx------ 2 root root 4.0K Dec 16 12:00 20261216-120023
+drwx------ 2 root root 4.0K Dec 17 00:00 20261217-000007
+-rw------- 1 root root   38 Dec 17 00:00 latest-success
+===== LATEST SUCCESS =====
+cat: /var/backups/pccom-w8/latest-success.txt: No such file or directory

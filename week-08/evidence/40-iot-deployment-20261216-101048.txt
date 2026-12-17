@@ -1,0 +1,117 @@
+===== IOT DEPLOYMENT PREFLIGHT =====
+2026-12-16T10:10:48+00:00
+               total        used        free      shared  buff/cache   available
+Mem:           3.8Gi       1.6Gi       194Mi        58Mi       2.3Gi       2.2Gi
+Swap:             0B          0B          0B
+Filesystem      Size  Used Avail Use% Mounted on
+/dev/root        61G   17G   45G  28% /
+PASS | adaptive | isolated configuration
+PASS | api | isolated configuration
+PASS | ingestion | isolated configuration
+PASS | migrate | isolated configuration
+PASS | mosquitto | isolated configuration
+PASS | timescaledb | isolated configuration
+Active services: 6
+Published ports: NONE
+External volumes: NONE
+IOT ISOLATION VALIDATION: PASS
+===== IOT DEPLOYMENT START =====
+ Network pccom-w8-iot-drill_data Creating 
+ Volume pccom-w8-iot-drill_mqttdata Creating 
+ Volume pccom-w8-iot-drill_pgdata Creating 
+ Volume pccom-w8-iot-drill_mqttdata Created 
+ Volume pccom-w8-iot-drill_pgdata Created 
+ Network pccom-w8-iot-drill_data Created 
+ Container pccom-w8-iot-drill-mosquitto-1 Creating 
+ Container pccom-w8-iot-drill-timescaledb-1 Creating 
+ Container pccom-w8-iot-drill-mosquitto-1 Created 
+ Container pccom-w8-iot-drill-adaptive-1 Creating 
+ Container pccom-w8-iot-drill-timescaledb-1 Created 
+ Container pccom-w8-iot-drill-migrate-1 Creating 
+ Container pccom-w8-iot-drill-migrate-1 Created 
+ Container pccom-w8-iot-drill-api-1 Creating 
+ Container pccom-w8-iot-drill-ingestion-1 Creating 
+ Container pccom-w8-iot-drill-adaptive-1 Created 
+ Container pccom-w8-iot-drill-ingestion-1 Created 
+ Container pccom-w8-iot-drill-api-1 Created 
+ Container pccom-w8-iot-drill-mosquitto-1 Starting 
+ Container pccom-w8-iot-drill-timescaledb-1 Starting 
+ Container pccom-w8-iot-drill-mosquitto-1 Started 
+ Container pccom-w8-iot-drill-mosquitto-1 Waiting 
+ Container pccom-w8-iot-drill-timescaledb-1 Started 
+ Container pccom-w8-iot-drill-timescaledb-1 Waiting 
+ Container pccom-w8-iot-drill-mosquitto-1 Healthy 
+ Container pccom-w8-iot-drill-adaptive-1 Starting 
+ Container pccom-w8-iot-drill-adaptive-1 Started 
+ Container pccom-w8-iot-drill-timescaledb-1 Healthy 
+ Container pccom-w8-iot-drill-migrate-1 Starting 
+ Container pccom-w8-iot-drill-migrate-1 Started 
+ Container pccom-w8-iot-drill-migrate-1 Waiting 
+ Container pccom-w8-iot-drill-migrate-1 Exited 
+ Container pccom-w8-iot-drill-ingestion-1 Starting 
+ Container pccom-w8-iot-drill-api-1 Starting 
+ Container pccom-w8-iot-drill-ingestion-1 Started 
+ Container pccom-w8-iot-drill-api-1 Started 
+ Container pccom-w8-iot-drill-adaptive-1 Waiting 
+ Container pccom-w8-iot-drill-api-1 Waiting 
+ Container pccom-w8-iot-drill-migrate-1 Waiting 
+ Container pccom-w8-iot-drill-mosquitto-1 Waiting 
+ Container pccom-w8-iot-drill-ingestion-1 Waiting 
+ Container pccom-w8-iot-drill-timescaledb-1 Waiting 
+ Container pccom-w8-iot-drill-migrate-1 Exited 
+ Container pccom-w8-iot-drill-mosquitto-1 Healthy 
+ Container pccom-w8-iot-drill-adaptive-1 Healthy 
+ Container pccom-w8-iot-drill-timescaledb-1 Healthy 
+ Container pccom-w8-iot-drill-ingestion-1 Healthy 
+ Container pccom-w8-iot-drill-api-1 Healthy 
+===== IOT CONTAINER STATUS =====
+NAME                               IMAGE                                       COMMAND                  SERVICE       CREATED          STATUS                      PORTS
+pccom-w8-iot-drill-adaptive-1      pccom-w8-baseline/adaptive:20261216-r1      "python -m adaptive.…"   adaptive      31 seconds ago   Up 19 seconds               
+pccom-w8-iot-drill-api-1           pccom-w8-baseline/api:20261216-r1           "uvicorn staging_api…"   api           30 seconds ago   Up 11 seconds (healthy)     
+pccom-w8-iot-drill-ingestion-1     pccom-w8-baseline/ingestion:20261216-r1     "python -m ingestion…"   ingestion     30 seconds ago   Up 11 seconds (healthy)     
+pccom-w8-iot-drill-migrate-1       pccom-w8-baseline/migrate:20261216-r1       "python tools/stagin…"   migrate       31 seconds ago   Exited (0) 12 seconds ago   
+pccom-w8-iot-drill-mosquitto-1     pccom-w8-baseline/mosquitto:20261216-r1     "/docker-entrypoint.…"   mosquitto     31 seconds ago   Up 29 seconds (healthy)     1883/tcp
+pccom-w8-iot-drill-timescaledb-1   pccom-w8-baseline/timescaledb:20261216-r1   "docker-entrypoint.s…"   timescaledb   31 seconds ago   Up 29 seconds (healthy)     5432/tcp
+===== MIGRATION RESULT =====
+IOT MIGRATION: PASS
+===== VERIFY DATABASE REGISTRATION =====
+SITE_01|light|LGT_NODE_004
+IOT DATABASE REGISTRATION: PASS
+===== FASTAPI HEALTH =====
+{'database': 'ok', 'mqtt': True}
+IOT API HEALTH: PASS
+===== ADAPTIVE SUBSCRIPTION =====
+adaptive-1  | 2026-12-16 10:11:03,371 INFO adaptive adaptive controller connected; policy enter=100% exit=0%
+adaptive-1  | 2026-12-16 10:11:03,376 INFO adaptive adaptive controller subscribed to alerts/v1/+/+/+
+adaptive-1  | 2026-12-16 10:11:03,376 INFO adaptive adaptive controller subscribed to alerts/v1/+/+/+
+IOT ADAPTIVE STARTUP: PASS
+Deployment duration: 34 seconds
+===== RESOURCE USAGE =====
+CONTAINER ID   NAME                               CPU %     MEM USAGE / LIMIT   MEM %     NET I/O           BLOCK I/O         PIDS
+08c85fdbe313   pccom-w8-iot-drill-adaptive-1      0.01%     18.12MiB / 96MiB    18.88%    8.12kB / 5.01kB   1.77MB / 0B       3
+f82c51439dfb   pccom-w8-iot-drill-api-1           0.68%     81.38MiB / 256MiB   31.79%    59.5kB / 65.5kB   27.6MB / 0B       9
+db9e50e9b935   pccom-w8-iot-drill-ingestion-1     0.11%     31.35MiB / 128MiB   24.49%    23kB / 20.2kB     115kB / 0B        3
+c25c2b5a7696   pccom-w8-iot-drill-mosquitto-1     0.02%     3.16MiB / 96MiB     3.29%     16.8kB / 20.9kB   1.27MB / 20.5kB   1
+20c365e5dd97   pccom-w8-iot-drill-timescaledb-1   2.19%     74.85MiB / 512MiB   14.62%    122kB / 79.2kB    37.1MB / 90.1MB   10
+===== STOP ISOLATED IOT DRILL =====
+ Container pccom-w8-iot-drill-api-1 Stopping 
+ Container pccom-w8-iot-drill-adaptive-1 Stopping 
+ Container pccom-w8-iot-drill-ingestion-1 Stopping 
+ Container pccom-w8-iot-drill-adaptive-1 Stopped 
+ Container pccom-w8-iot-drill-api-1 Stopped 
+ Container pccom-w8-iot-drill-ingestion-1 Stopped 
+ Container pccom-w8-iot-drill-mosquitto-1 Stopping 
+ Container pccom-w8-iot-drill-migrate-1 Stopping 
+ Container pccom-w8-iot-drill-migrate-1 Stopped 
+ Container pccom-w8-iot-drill-timescaledb-1 Stopping 
+ Container pccom-w8-iot-drill-mosquitto-1 Stopped 
+ Container pccom-w8-iot-drill-timescaledb-1 Stopped 
+===== LIVE REGISTRY PROTECTION =====
+LIVE REGISTRY UNCHANGED: PASS
+===== LIVE STAGING HEALTH =====
+2026-12-16T10:06:31+00:00 | Containers=15/15 | Unhealthy=0 | HTTPS=ok | PASS
+2026-12-16T10:07:32+00:00 | Containers=15/15 | Unhealthy=0 | HTTPS=ok | PASS
+2026-12-16T10:08:33+00:00 | Containers=15/15 | Unhealthy=0 | HTTPS=ok | PASS
+2026-12-16T10:09:34+00:00 | Containers=15/15 | Unhealthy=0 | HTTPS=ok | PASS
+2026-12-16T10:10:35+00:00 | Containers=15/15 | Unhealthy=0 | HTTPS=ok | PASS
+ISOLATED IOT DEPLOYMENT DRILL: PASS

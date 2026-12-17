@@ -1,0 +1,23 @@
+PASS | adaptive | pccom-w8-baseline/adaptive:20261216-r1
+PASS | ai-inference | pccom-w8-baseline/ai-inference:20261216-r1
+PASS | ai-telemetry-adapter | pccom-w8-baseline/ai-telemetry-adapter:20261216-r1
+PASS | alloy | pccom-w8-baseline/alloy:20261216-r1
+PASS | api | pccom-w8-baseline/api:20261216-r1
+PASS | cadvisor | pccom-w8-baseline/cadvisor:20261216-r1
+PASS | grafana | pccom-w8-baseline/grafana:20261216-r1
+PASS | ingestion | pccom-w8-baseline/ingestion:20261216-r1
+PASS | loki | pccom-w8-baseline/loki:20261216-r1
+PASS | migrate | pccom-w8-baseline/migrate:20261216-r1
+PASS | mosquitto | pccom-w8-baseline/mosquitto:20261216-r1
+PASS | portainer | pccom-w8-baseline/portainer:20261216-r1
+PASS | prometheus | pccom-w8-baseline/prometheus:20261216-r1
+PASS | socket-proxy | pccom-w8-baseline/socket-proxy:20261216-r1
+PASS | timescaledb | pccom-w8-baseline/timescaledb:20261216-r1
+PASS | web | pccom-w8-baseline/web:20261216-r1
+
+Services: 16
+Running: 15
+Unique images: 12
+Manifest: /home/azureuser/W8-TL/release/20261216-r1/Release-Freeze-Manifest.json
+Override: /home/azureuser/W8-TL/release/20261216-r1/compose.freeze.yml
+BASELINE TAGGING: PASS

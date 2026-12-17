@@ -1,0 +1,169 @@
+===== AI DRILL PREFLIGHT =====
+2026-12-16T09:05:13+00:00
+               total        used        free      shared  buff/cache   available
+Mem:           3.8Gi       1.6Gi       250Mi        58Mi       2.2Gi       2.1Gi
+Swap:             0B          0B          0B
+Filesystem      Size  Used Avail Use% Mounted on
+/dev/root        61G   16G   46G  25% /
+PASS | adaptive | isolated configuration
+PASS | ai-inference | isolated configuration
+PASS | ai-telemetry-adapter | isolated configuration
+PASS | api | isolated configuration
+PASS | ingestion | isolated configuration
+PASS | migrate | isolated configuration
+PASS | mosquitto | isolated configuration
+PASS | timescaledb | isolated configuration
+PASS | verify | isolated configuration
+Active services: 9
+ISOLATION VALIDATION: PASS
+===== START AI WORKFLOW =====
+ Container pccom-w8-deploy-drill-ai-inference-1 Creating 
+ Container pccom-w8-deploy-drill-mosquitto-1 Recreate 
+ Container pccom-w8-deploy-drill-timescaledb-1 Recreate 
+ Container pccom-w8-deploy-drill-ai-inference-1 Created 
+ Container pccom-w8-deploy-drill-timescaledb-1 Recreated 
+ Container pccom-w8-deploy-drill-mosquitto-1 Recreated 
+ Container pccom-w8-deploy-drill-api-1 Recreate 
+ Container pccom-w8-deploy-drill-ai-telemetry-adapter-1 Creating 
+ Container pccom-w8-deploy-drill-ingestion-1 Recreate 
+ Container pccom-w8-deploy-drill-ai-telemetry-adapter-1 Created 
+ Container pccom-w8-deploy-drill-ingestion-1 Recreated 
+ Container pccom-w8-deploy-drill-api-1 Recreated 
+ Container pccom-w8-deploy-drill-mosquitto-1 Starting 
+ Container pccom-w8-deploy-drill-timescaledb-1 Starting 
+ Container pccom-w8-deploy-drill-ai-inference-1 Starting 
+ Container pccom-w8-deploy-drill-mosquitto-1 Started 
+ Container pccom-w8-deploy-drill-mosquitto-1 Waiting 
+ Container pccom-w8-deploy-drill-timescaledb-1 Started 
+ Container pccom-w8-deploy-drill-timescaledb-1 Waiting 
+ Container pccom-w8-deploy-drill-ai-inference-1 Started 
+ Container pccom-w8-deploy-drill-ai-inference-1 Waiting 
+ Container pccom-w8-deploy-drill-timescaledb-1 Healthy 
+ Container pccom-w8-deploy-drill-migrate-1 Starting 
+ Container pccom-w8-deploy-drill-migrate-1 Started 
+ Container pccom-w8-deploy-drill-migrate-1 Waiting 
+ Container pccom-w8-deploy-drill-migrate-1 Exited 
+ Container pccom-w8-deploy-drill-mosquitto-1 Healthy 
+ Container pccom-w8-deploy-drill-ingestion-1 Starting 
+ Container pccom-w8-deploy-drill-api-1 Starting 
+ Container pccom-w8-deploy-drill-ingestion-1 Started 
+ Container pccom-w8-deploy-drill-api-1 Started 
+ Container pccom-w8-deploy-drill-ai-inference-1 Healthy 
+ Container pccom-w8-deploy-drill-ai-telemetry-adapter-1 Starting 
+ Container pccom-w8-deploy-drill-ai-telemetry-adapter-1 Started 
+ Container pccom-w8-deploy-drill-ai-telemetry-adapter-1 Waiting 
+ Container pccom-w8-deploy-drill-api-1 Waiting 
+ Container pccom-w8-deploy-drill-migrate-1 Waiting 
+ Container pccom-w8-deploy-drill-ingestion-1 Waiting 
+ Container pccom-w8-deploy-drill-mosquitto-1 Waiting 
+ Container pccom-w8-deploy-drill-timescaledb-1 Waiting 
+ Container pccom-w8-deploy-drill-ai-inference-1 Waiting 
+ Container pccom-w8-deploy-drill-migrate-1 Exited 
+ Container pccom-w8-deploy-drill-ai-inference-1 Healthy 
+ Container pccom-w8-deploy-drill-timescaledb-1 Healthy 
+ Container pccom-w8-deploy-drill-mosquitto-1 Healthy 
+ Container pccom-w8-deploy-drill-ai-telemetry-adapter-1 Healthy 
+ Container pccom-w8-deploy-drill-ingestion-1 Healthy 
+ Container pccom-w8-deploy-drill-api-1 Healthy 
+===== AI SERVICES STATUS =====
+NAME                                           IMAGE                                                COMMAND                  SERVICE                CREATED          STATUS                      PORTS
+pccom-w8-deploy-drill-ai-inference-1           pccom-w8-baseline/ai-inference:20261216-r1           "uvicorn app.main:ap…"   ai-inference           24 seconds ago   Up 21 seconds (healthy)     8000/tcp
+pccom-w8-deploy-drill-ai-telemetry-adapter-1   pccom-w8-baseline/ai-telemetry-adapter:20261216-r1   "python ai-inference…"   ai-telemetry-adapter   24 seconds ago   Up 10 seconds (healthy)     
+pccom-w8-deploy-drill-api-1                    pccom-w8-baseline/api:20261216-r1                    "uvicorn staging_api…"   api                    23 seconds ago   Up 11 seconds (healthy)     
+pccom-w8-deploy-drill-ingestion-1              pccom-w8-baseline/ingestion:20261216-r1              "python -m ingestion…"   ingestion              23 seconds ago   Up 11 seconds (healthy)     
+pccom-w8-deploy-drill-migrate-1                pccom-w8-baseline/migrate:20261216-r1                "python tools/stagin…"   migrate                20 minutes ago   Exited (0) 13 seconds ago   
+pccom-w8-deploy-drill-mosquitto-1              pccom-w8-baseline/mosquitto:20261216-r1              "/docker-entrypoint.…"   mosquitto              24 seconds ago   Up 22 seconds (healthy)     1883/tcp
+pccom-w8-deploy-drill-timescaledb-1            pccom-w8-baseline/timescaledb:20261216-r1            "docker-entrypoint.s…"   timescaledb            24 seconds ago   Up 21 seconds (healthy)     5432/tcp
+pccom-w8-deploy-drill-web-1                    pccom-w8-baseline/web:20261216-r1                    "/docker-entrypoint.…"   web                    6 minutes ago    Exited (0) 6 minutes ago    
+===== AI INFERENCE HEALTH =====
+{'status': 'ok', 'models': {'isolation_forest': 'loaded', 'preprocessor': 'loaded', 'autoencoder': 'loaded', 'threshold': 'loaded', 'warmup': 'ready'}}
+AI INFERENCE HEALTH: PASS
+===== AI ADAPTER HEALTH =====
+{'status': 'ok', 'mqtt_connected': True, 'messages_received': 0, 'inference_calls': 0, 'model_calls': 0, 'historical_samples': 0, 'alerts_published': 0, 'skipped_missing_features': 0, 'rejected_messages': 0, 'errors': 0, 'last_event': None, 'last_error': None}
+AI ADAPTER HEALTH: PASS
+AI stack startup duration: 26 seconds
+===== F01-F04 END-TO-END TEST =====
+ Container pccom-w8-deploy-drill-verify-run-0625b11bef5d Creating 
+ Container pccom-w8-deploy-drill-verify-run-0625b11bef5d Created 
+F01 PASS source_message_id=104c7f14-a297-4566-8925-1a135dd82413
+F02 PASS source_message_id=e9046519-298a-433f-b7b4-c03213506462
+F03 PASS source_message_id=b04e36a4-4b28-4918-a55e-73fa5237db52
+F04: waiting for the configured 180 seconds of telemetry silence.
+F04 PASS source_message_id=c2dd5de3-6858-4df9-b754-c74cf1a9af12
+{
+  "environment": "isolated-demo",
+  "checks": {
+    "F01": "104c7f14-a297-4566-8925-1a135dd82413",
+    "F02": "e9046519-298a-433f-b7b4-c03213506462",
+    "F03": "b04e36a4-4b28-4918-a55e-73fa5237db52",
+    "F04": "c2dd5de3-6858-4df9-b754-c74cf1a9af12"
+  },
+  "verified_transport": [
+    "mqtt-mtls",
+    "signed-telemetry",
+    "http-inference",
+    "signed-alert",
+    "authenticated-backend"
+  ],
+  "f04_executed": true
+}
+AI F01-F04 WORKFLOW: PASS
+===== RESOURCE USAGE =====
+CONTAINER ID   NAME                                           CPU %     MEM USAGE / LIMIT   MEM %     NET I/O           BLOCK I/O        PIDS
+08f6e243e42f   pccom-w8-deploy-drill-ai-inference-1           0.07%     423.3MiB / 640MiB   66.14%    19.1kB / 20.1kB   682MB / 0B       11
+b3f23623a527   pccom-w8-deploy-drill-ai-telemetry-adapter-1   0.02%     29.94MiB / 128MiB   23.39%    114kB / 39.5kB    1.16MB / 0B      4
+0d78257a2260   pccom-w8-deploy-drill-api-1                    0.65%     86.94MiB / 256MiB   33.96%    3.98MB / 4.28MB   32.5MB / 0B      9
+2193e3bc70e9   pccom-w8-deploy-drill-ingestion-1              0.12%     34.16MiB / 128MiB   26.69%    314kB / 290kB     4.82MB / 0B      3
+b60e8f2362aa   pccom-w8-deploy-drill-mosquitto-1              0.03%     2.102MiB / 96MiB    2.19%     126kB / 204kB     1.16MB / 147kB   1
+120271b8a46f   pccom-w8-deploy-drill-timescaledb-1            2.27%     37.54MiB / 512MiB   7.33%     2.98MB / 3.56MB   11MB / 2.15MB    11
+===== STOP AI WORKLOAD =====
+ Container pccom-w8-deploy-drill-ai-telemetry-adapter-1 Stopping 
+ Container pccom-w8-deploy-drill-ingestion-1 Stopping 
+ Container pccom-w8-deploy-drill-api-1 Stopping 
+ Container pccom-w8-deploy-drill-ai-telemetry-adapter-1 Stopped 
+ Container pccom-w8-deploy-drill-ai-inference-1 Stopping 
+ Container pccom-w8-deploy-drill-api-1 Stopped 
+ Container pccom-w8-deploy-drill-ingestion-1 Stopped 
+ Container pccom-w8-deploy-drill-timescaledb-1 Stopping 
+ Container pccom-w8-deploy-drill-ai-inference-1 Stopped 
+ Container pccom-w8-deploy-drill-timescaledb-1 Stopped 
+===== START ADAPTIVE CONTROLLER =====
+ Container pccom-w8-deploy-drill-mosquitto-1 Running 
+ Container pccom-w8-deploy-drill-adaptive-1 Creating 
+ Container pccom-w8-deploy-drill-adaptive-1 Created 
+ Container pccom-w8-deploy-drill-mosquitto-1 Waiting 
+ Container pccom-w8-deploy-drill-mosquitto-1 Healthy 
+ Container pccom-w8-deploy-drill-adaptive-1 Starting 
+ Container pccom-w8-deploy-drill-adaptive-1 Started 
+ Container pccom-w8-deploy-drill-mosquitto-1 Waiting 
+ Container pccom-w8-deploy-drill-adaptive-1 Waiting 
+ Container pccom-w8-deploy-drill-mosquitto-1 Healthy 
+ Container pccom-w8-deploy-drill-adaptive-1 Healthy 
+===== ADAPTIVE MQTT SUBSCRIPTION =====
+adaptive-1  | 2026-12-16 09:08:59,077 INFO adaptive adaptive controller connected; policy enter=100% exit=0%
+adaptive-1  | 2026-12-16 09:08:59,119 INFO adaptive adaptive controller subscribed to alerts/v1/+/+/+
+ADAPTIVE MQTT SUBSCRIPTION: PASS
+===== STOP ISOLATED DRILL =====
+ Container pccom-w8-deploy-drill-adaptive-1 Stopping 
+ Container pccom-w8-deploy-drill-api-1 Stopping 
+ Container pccom-w8-deploy-drill-ai-telemetry-adapter-1 Stopping 
+ Container pccom-w8-deploy-drill-ingestion-1 Stopping 
+ Container pccom-w8-deploy-drill-ai-telemetry-adapter-1 Stopped 
+ Container pccom-w8-deploy-drill-ai-inference-1 Stopping 
+ Container pccom-w8-deploy-drill-api-1 Stopped 
+ Container pccom-w8-deploy-drill-ai-inference-1 Stopped 
+ Container pccom-w8-deploy-drill-ingestion-1 Stopped 
+ Container pccom-w8-deploy-drill-migrate-1 Stopping 
+ Container pccom-w8-deploy-drill-migrate-1 Stopped 
+ Container pccom-w8-deploy-drill-timescaledb-1 Stopping 
+ Container pccom-w8-deploy-drill-timescaledb-1 Stopped 
+ Container pccom-w8-deploy-drill-adaptive-1 Stopped 
+ Container pccom-w8-deploy-drill-mosquitto-1 Stopping 
+ Container pccom-w8-deploy-drill-mosquitto-1 Stopped 
+===== LIVE STAGING HEALTH =====
+2026-12-16T09:04:31+00:00 | Containers=15/15 | Unhealthy=0 | HTTPS=ok | PASS
+2026-12-16T09:05:32+00:00 | Containers=15/15 | Unhealthy=0 | HTTPS=ok | PASS
+2026-12-16T09:06:33+00:00 | Containers=15/15 | Unhealthy=0 | HTTPS=ok | PASS
+2026-12-16T09:07:34+00:00 | Containers=15/15 | Unhealthy=0 | HTTPS=ok | PASS
+2026-12-16T09:08:35+00:00 | Containers=15/15 | Unhealthy=0 | HTTPS=ok | PASS
+AI WORKFLOW AND ADAPTIVE STARTUP DRILL: PASS

@@ -1,0 +1,258 @@
+{
+  "task": "SCRUM-56",
+  "release": "20261217-r2",
+  "classification": "pre-integration-monitoring-fix",
+  "captured_at_utc": "2026-12-17T03:57:28.791325+00:00",
+  "project": "pccom-staging",
+  "compose_sha256": "0499d0e14de285af62e3e4323ec98d83e15288b5acee429321fc6aa39afb838f",
+  "service_count": 16,
+  "services": {
+    "web": {
+      "container": "pccom-staging-web-1",
+      "original_image": "pccom-staging-web:local",
+      "image_id": "sha256:057d6e541f0d7c65d5be7b90ebb229de3accbe3b6a542573071aafd240b50b2d",
+      "repo_digests": [
+        "pccom-staging-web@sha256:057d6e541f0d7c65d5be7b90ebb229de3accbe3b6a542573071aafd240b50b2d",
+        "pccom-w8-baseline/web@sha256:057d6e541f0d7c65d5be7b90ebb229de3accbe3b6a542573071aafd240b50b2d"
+      ],
+      "frozen_tag": "pccom-w8-baseline/web:20261217-r2",
+      "status": "running",
+      "health": "healthy",
+      "exit_code": 0,
+      "started_at": "2026-12-11T06:10:16.316510576Z"
+    },
+    "api": {
+      "container": "pccom-staging-api-1",
+      "original_image": "pccom-staging-api:scrum50-8747902",
+      "image_id": "sha256:f97c4538d999134d4f215db2f1da7d7a8d44a3c3f3f9ded4b071078fd4685ee1",
+      "repo_digests": [
+        "pccom-staging-api@sha256:f97c4538d999134d4f215db2f1da7d7a8d44a3c3f3f9ded4b071078fd4685ee1",
+        "pccom-w8-baseline/adaptive@sha256:f97c4538d999134d4f215db2f1da7d7a8d44a3c3f3f9ded4b071078fd4685ee1",
+        "pccom-w8-baseline/ai-telemetry-adapter@sha256:f97c4538d999134d4f215db2f1da7d7a8d44a3c3f3f9ded4b071078fd4685ee1",
+        "pccom-w8-baseline/api@sha256:f97c4538d999134d4f215db2f1da7d7a8d44a3c3f3f9ded4b071078fd4685ee1",
+        "pccom-w8-baseline/ingestion@sha256:f97c4538d999134d4f215db2f1da7d7a8d44a3c3f3f9ded4b071078fd4685ee1",
+        "pccom-w8-baseline/migrate@sha256:f97c4538d999134d4f215db2f1da7d7a8d44a3c3f3f9ded4b071078fd4685ee1"
+      ],
+      "frozen_tag": "pccom-w8-baseline/api:20261217-r2",
+      "status": "running",
+      "health": "healthy",
+      "exit_code": 0,
+      "started_at": "2026-12-11T06:10:04.396129565Z"
+    },
+    "ai-telemetry-adapter": {
+      "container": "pccom-staging-ai-telemetry-adapter-1",
+      "original_image": "pccom-staging-api:scrum50-8747902",
+      "image_id": "sha256:f97c4538d999134d4f215db2f1da7d7a8d44a3c3f3f9ded4b071078fd4685ee1",
+      "repo_digests": [
+        "pccom-staging-api@sha256:f97c4538d999134d4f215db2f1da7d7a8d44a3c3f3f9ded4b071078fd4685ee1",
+        "pccom-w8-baseline/adaptive@sha256:f97c4538d999134d4f215db2f1da7d7a8d44a3c3f3f9ded4b071078fd4685ee1",
+        "pccom-w8-baseline/ai-telemetry-adapter@sha256:f97c4538d999134d4f215db2f1da7d7a8d44a3c3f3f9ded4b071078fd4685ee1",
+        "pccom-w8-baseline/api@sha256:f97c4538d999134d4f215db2f1da7d7a8d44a3c3f3f9ded4b071078fd4685ee1",
+        "pccom-w8-baseline/ingestion@sha256:f97c4538d999134d4f215db2f1da7d7a8d44a3c3f3f9ded4b071078fd4685ee1",
+        "pccom-w8-baseline/migrate@sha256:f97c4538d999134d4f215db2f1da7d7a8d44a3c3f3f9ded4b071078fd4685ee1"
+      ],
+      "frozen_tag": "pccom-w8-baseline/ai-telemetry-adapter:20261217-r2",
+      "status": "running",
+      "health": "healthy",
+      "exit_code": 0,
+      "started_at": "2026-12-11T06:10:04.164571747Z"
+    },
+    "ingestion": {
+      "container": "pccom-staging-ingestion-1",
+      "original_image": "pccom-staging-api:scrum50-8747902",
+      "image_id": "sha256:f97c4538d999134d4f215db2f1da7d7a8d44a3c3f3f9ded4b071078fd4685ee1",
+      "repo_digests": [
+        "pccom-staging-api@sha256:f97c4538d999134d4f215db2f1da7d7a8d44a3c3f3f9ded4b071078fd4685ee1",
+        "pccom-w8-baseline/adaptive@sha256:f97c4538d999134d4f215db2f1da7d7a8d44a3c3f3f9ded4b071078fd4685ee1",
+        "pccom-w8-baseline/ai-telemetry-adapter@sha256:f97c4538d999134d4f215db2f1da7d7a8d44a3c3f3f9ded4b071078fd4685ee1",
+        "pccom-w8-baseline/api@sha256:f97c4538d999134d4f215db2f1da7d7a8d44a3c3f3f9ded4b071078fd4685ee1",
+        "pccom-w8-baseline/ingestion@sha256:f97c4538d999134d4f215db2f1da7d7a8d44a3c3f3f9ded4b071078fd4685ee1",
+        "pccom-w8-baseline/migrate@sha256:f97c4538d999134d4f215db2f1da7d7a8d44a3c3f3f9ded4b071078fd4685ee1"
+      ],
+      "frozen_tag": "pccom-w8-baseline/ingestion:20261217-r2",
+      "status": "running",
+      "health": "healthy",
+      "exit_code": 0,
+      "started_at": "2026-12-11T06:10:03.959514614Z"
+    },
+    "adaptive": {
+      "container": "pccom-staging-adaptive-1",
+      "original_image": "pccom-staging-api:scrum50-8747902",
+      "image_id": "sha256:f97c4538d999134d4f215db2f1da7d7a8d44a3c3f3f9ded4b071078fd4685ee1",
+      "repo_digests": [
+        "pccom-staging-api@sha256:f97c4538d999134d4f215db2f1da7d7a8d44a3c3f3f9ded4b071078fd4685ee1",
+        "pccom-w8-baseline/adaptive@sha256:f97c4538d999134d4f215db2f1da7d7a8d44a3c3f3f9ded4b071078fd4685ee1",
+        "pccom-w8-baseline/ai-telemetry-adapter@sha256:f97c4538d999134d4f215db2f1da7d7a8d44a3c3f3f9ded4b071078fd4685ee1",
+        "pccom-w8-baseline/api@sha256:f97c4538d999134d4f215db2f1da7d7a8d44a3c3f3f9ded4b071078fd4685ee1",
+        "pccom-w8-baseline/ingestion@sha256:f97c4538d999134d4f215db2f1da7d7a8d44a3c3f3f9ded4b071078fd4685ee1",
+        "pccom-w8-baseline/migrate@sha256:f97c4538d999134d4f215db2f1da7d7a8d44a3c3f3f9ded4b071078fd4685ee1"
+      ],
+      "frozen_tag": "pccom-w8-baseline/adaptive:20261217-r2",
+      "status": "running",
+      "health": "none",
+      "exit_code": 0,
+      "started_at": "2026-12-11T06:10:04.766226316Z"
+    },
+    "migrate": {
+      "container": "pccom-staging-migrate-1",
+      "original_image": "pccom-staging-api:scrum50-8747902",
+      "image_id": "sha256:f97c4538d999134d4f215db2f1da7d7a8d44a3c3f3f9ded4b071078fd4685ee1",
+      "repo_digests": [
+        "pccom-staging-api@sha256:f97c4538d999134d4f215db2f1da7d7a8d44a3c3f3f9ded4b071078fd4685ee1",
+        "pccom-w8-baseline/adaptive@sha256:f97c4538d999134d4f215db2f1da7d7a8d44a3c3f3f9ded4b071078fd4685ee1",
+        "pccom-w8-baseline/ai-telemetry-adapter@sha256:f97c4538d999134d4f215db2f1da7d7a8d44a3c3f3f9ded4b071078fd4685ee1",
+        "pccom-w8-baseline/api@sha256:f97c4538d999134d4f215db2f1da7d7a8d44a3c3f3f9ded4b071078fd4685ee1",
+        "pccom-w8-baseline/ingestion@sha256:f97c4538d999134d4f215db2f1da7d7a8d44a3c3f3f9ded4b071078fd4685ee1",
+        "pccom-w8-baseline/migrate@sha256:f97c4538d999134d4f215db2f1da7d7a8d44a3c3f3f9ded4b071078fd4685ee1"
+      ],
+      "frozen_tag": "pccom-w8-baseline/migrate:20261217-r2",
+      "status": "exited",
+      "health": "none",
+      "exit_code": 0,
+      "started_at": "2026-12-11T06:10:00.932325465Z"
+    },
+    "mosquitto": {
+      "container": "pccom-staging-mosquitto-1",
+      "original_image": "pccom-staging-mqtt:local",
+      "image_id": "sha256:5536f54a41a0c19913244f58a6bda866e71a8f102e9c2a42a77ce30e7d9931f8",
+      "repo_digests": [
+        "pccom-staging-mqtt@sha256:5536f54a41a0c19913244f58a6bda866e71a8f102e9c2a42a77ce30e7d9931f8",
+        "pccom-w8-baseline/mosquitto@sha256:5536f54a41a0c19913244f58a6bda866e71a8f102e9c2a42a77ce30e7d9931f8"
+      ],
+      "frozen_tag": "pccom-w8-baseline/mosquitto:20261217-r2",
+      "status": "running",
+      "health": "healthy",
+      "exit_code": 0,
+      "started_at": "2026-12-11T06:09:49.274454346Z"
+    },
+    "socket-proxy": {
+      "container": "pccom-staging-socket-proxy-1",
+      "original_image": "ghcr.io/tecnativa/docker-socket-proxy:v0.4.1",
+      "image_id": "sha256:3400c429c5f9e1b21d62130fb93b16e2e772d4fb7695bd52fc2b743800b9fe9e",
+      "repo_digests": [
+        "pccom-w8-baseline/socket-proxy@sha256:3400c429c5f9e1b21d62130fb93b16e2e772d4fb7695bd52fc2b743800b9fe9e",
+        "ghcr.io/tecnativa/docker-socket-proxy@sha256:3400c429c5f9e1b21d62130fb93b16e2e772d4fb7695bd52fc2b743800b9fe9e"
+      ],
+      "frozen_tag": "pccom-w8-baseline/socket-proxy:20261217-r2",
+      "status": "running",
+      "health": "none",
+      "exit_code": 0,
+      "started_at": "2026-12-10T14:13:09.35513856Z"
+    },
+    "alloy": {
+      "container": "pccom-staging-alloy-1",
+      "original_image": "grafana/alloy:v1.22.0",
+      "image_id": "sha256:9acc2529bc1edb7f5b2bd801dd8334ebc80c158e3a9e5526ecd7c9a273d43189",
+      "repo_digests": [
+        "grafana/alloy@sha256:9acc2529bc1edb7f5b2bd801dd8334ebc80c158e3a9e5526ecd7c9a273d43189",
+        "pccom-w8-baseline/alloy@sha256:9acc2529bc1edb7f5b2bd801dd8334ebc80c158e3a9e5526ecd7c9a273d43189"
+      ],
+      "frozen_tag": "pccom-w8-baseline/alloy:20261217-r2",
+      "status": "running",
+      "health": "none",
+      "exit_code": 0,
+      "started_at": "2026-12-10T14:13:09.539121627Z"
+    },
+    "timescaledb": {
+      "container": "pccom-staging-timescaledb-1",
+      "original_image": "timescale/timescaledb:2.32.0-pg17@sha256:6a6b7d7a346d7c6be03a310c240706f3bbc6d7adbdf3fbc07823570b34337f5e",
+      "image_id": "sha256:6a6b7d7a346d7c6be03a310c240706f3bbc6d7adbdf3fbc07823570b34337f5e",
+      "repo_digests": [
+        "pccom-w8-baseline/timescaledb@sha256:6a6b7d7a346d7c6be03a310c240706f3bbc6d7adbdf3fbc07823570b34337f5e",
+        "timescale/timescaledb@sha256:6a6b7d7a346d7c6be03a310c240706f3bbc6d7adbdf3fbc07823570b34337f5e"
+      ],
+      "frozen_tag": "pccom-w8-baseline/timescaledb:20261217-r2",
+      "status": "running",
+      "health": "healthy",
+      "exit_code": 0,
+      "started_at": "2026-12-10T14:13:09.99221826Z"
+    },
+    "prometheus": {
+      "container": "pccom-staging-prometheus-1",
+      "original_image": "prom/prometheus:v3.5.0",
+      "image_id": "sha256:63805ebb8d2b3920190daf1cb14a60871b16fd38bed42b857a3182bc621f4996",
+      "repo_digests": [
+        "pccom-w8-baseline/prometheus@sha256:63805ebb8d2b3920190daf1cb14a60871b16fd38bed42b857a3182bc621f4996",
+        "prom/prometheus@sha256:63805ebb8d2b3920190daf1cb14a60871b16fd38bed42b857a3182bc621f4996"
+      ],
+      "frozen_tag": "pccom-w8-baseline/prometheus:20261217-r2",
+      "status": "running",
+      "health": "none",
+      "exit_code": 0,
+      "started_at": "2026-12-10T14:13:09.770906979Z"
+    },
+    "ai-inference": {
+      "container": "pccom-staging-ai-inference-1",
+      "original_image": "pccom-staging-ai-inference:local",
+      "image_id": "sha256:617f018dc0bde60d007f36698cf6d20f11421509ae5ad20c7a47509fabd1d504",
+      "repo_digests": [
+        "pccom-staging-ai-inference@sha256:617f018dc0bde60d007f36698cf6d20f11421509ae5ad20c7a47509fabd1d504",
+        "pccom-w8-baseline/ai-inference@sha256:617f018dc0bde60d007f36698cf6d20f11421509ae5ad20c7a47509fabd1d504"
+      ],
+      "frozen_tag": "pccom-w8-baseline/ai-inference:20261217-r2",
+      "status": "running",
+      "health": "healthy",
+      "exit_code": 0,
+      "started_at": "2026-12-10T14:13:09.7482513Z"
+    },
+    "portainer": {
+      "container": "pccom-staging-portainer-1",
+      "original_image": "portainer/portainer-ce:2.45.4",
+      "image_id": "sha256:18616fff2998f8ca0e8ebe7f028658ae1682859cf43f212f81a849c1093ad639",
+      "repo_digests": [
+        "pccom-w8-baseline/portainer@sha256:18616fff2998f8ca0e8ebe7f028658ae1682859cf43f212f81a849c1093ad639",
+        "portainer/portainer-ce@sha256:18616fff2998f8ca0e8ebe7f028658ae1682859cf43f212f81a849c1093ad639"
+      ],
+      "frozen_tag": "pccom-w8-baseline/portainer:20261217-r2",
+      "status": "running",
+      "health": "none",
+      "exit_code": 0,
+      "started_at": "2026-12-10T14:13:09.88169348Z"
+    },
+    "loki": {
+      "container": "pccom-staging-loki-1",
+      "original_image": "grafana/loki:3.7.0",
+      "image_id": "sha256:c316b7c7589a5eeca843b6926c7446149d18300b79ac8538dc4ae063bc478da2",
+      "repo_digests": [
+        "grafana/loki@sha256:c316b7c7589a5eeca843b6926c7446149d18300b79ac8538dc4ae063bc478da2",
+        "pccom-w8-baseline/loki@sha256:c316b7c7589a5eeca843b6926c7446149d18300b79ac8538dc4ae063bc478da2"
+      ],
+      "frozen_tag": "pccom-w8-baseline/loki:20261217-r2",
+      "status": "running",
+      "health": "none",
+      "exit_code": 0,
+      "started_at": "2026-12-10T14:13:09.999217545Z"
+    },
+    "grafana": {
+      "container": "pccom-staging-grafana-1",
+      "original_image": "grafana/grafana:12.0.2",
+      "image_id": "sha256:b5b59bfc7561634c2d7b136c4543d702ebcc94a3da477f21ff26f89ffd4214fa",
+      "repo_digests": [
+        "grafana/grafana@sha256:b5b59bfc7561634c2d7b136c4543d702ebcc94a3da477f21ff26f89ffd4214fa",
+        "pccom-w8-baseline/grafana@sha256:b5b59bfc7561634c2d7b136c4543d702ebcc94a3da477f21ff26f89ffd4214fa"
+      ],
+      "frozen_tag": "pccom-w8-baseline/grafana:20261217-r2",
+      "status": "running",
+      "health": "none",
+      "exit_code": 0,
+      "started_at": "2026-12-10T14:13:09.571898267Z"
+    },
+    "cadvisor": {
+      "container": "pccom-staging-cadvisor-1",
+      "original_image": "ghcr.io/google/cadvisor@sha256:e02855207ec07bb45ee41f720645945251f093f24c28f8c29cf718490f784922",
+      "image_id": "sha256:e02855207ec07bb45ee41f720645945251f093f24c28f8c29cf718490f784922",
+      "repo_digests": [
+        "ghcr.io/google/cadvisor@sha256:e02855207ec07bb45ee41f720645945251f093f24c28f8c29cf718490f784922"
+      ],
+      "frozen_tag": "pccom-w8-baseline/cadvisor:20261217-r2",
+      "status": "running",
+      "health": "healthy",
+      "exit_code": 0,
+      "started_at": "2026-12-17T03:53:26.290534488Z"
+    }
+  },
+  "previous_release": "20261216-r1",
+  "changed_services": [
+    "cadvisor"
+  ]
+}

@@ -1,0 +1,13 @@
+===== BEFORE PERMISSION FIX =====
+700 1000:1000 /home/azureuser/W8-TL/drill/iot-integration-r1/.staging/pki/esp32-b70a44f1-fd4d-5973-827e-6807d9395da8
+444 1000:1000 /home/azureuser/W8-TL/drill/iot-integration-r1/.staging/pki/esp32-b70a44f1-fd4d-5973-827e-6807d9395da8/ca.crt
+444 1000:1000 /home/azureuser/W8-TL/drill/iot-integration-r1/.staging/pki/esp32-b70a44f1-fd4d-5973-827e-6807d9395da8/client.crt
+444 1000:1000 /home/azureuser/W8-TL/drill/iot-integration-r1/.staging/pki/esp32-b70a44f1-fd4d-5973-827e-6807d9395da8/client.key
+===== FIX DIRECTORY ACCESS =====
+===== FIX PRIVATE KEY ACCESS =====
+===== AFTER PERMISSION FIX =====
+750 10001:1000 /home/azureuser/W8-TL/drill/iot-integration-r1/.staging/pki/esp32-b70a44f1-fd4d-5973-827e-6807d9395da8
+644 1000:1000 /home/azureuser/W8-TL/drill/iot-integration-r1/.staging/pki/esp32-b70a44f1-fd4d-5973-827e-6807d9395da8/ca.crt
+644 1000:1000 /home/azureuser/W8-TL/drill/iot-integration-r1/.staging/pki/esp32-b70a44f1-fd4d-5973-827e-6807d9395da8/client.crt
+600 10001:1000 /home/azureuser/W8-TL/drill/iot-integration-r1/.staging/pki/esp32-b70a44f1-fd4d-5973-827e-6807d9395da8/client.key
+IOT PKI PERMISSION FIX: COMPLETE

@@ -1,0 +1,34 @@
+Task: SCRUM-56
+Release: 20261216-r1
+Evidence type: Summary reconstructed from original terminal output
+
+Incident start: 2026-12-16T08:39:09+00:00
+Recovery completed: 2026-12-16T08:39:22+00:00
+
+Backup checksum verification: PASS
+Database roles restore: PASS
+TimescaleDB pre-restore: PASS
+pg_restore: PASS
+TimescaleDB post-restore: PASS
+
+PostgreSQL: 17.11
+TimescaleDB: 2.32.0
+Hypertables: 2
+Continuous aggregates: 6
+Lighting tables/views: 32
+
+Database recovery duration: 13 seconds
+Backup age at simulated incident: 460 seconds
+
+Database RTO drill: PASS
+Database recovery point age: PASS
+Database restore drill: PASS
+
+Drill container: pccom-w8-db-drill
+Final container status: Exited (0)
+
+Repeat execution: Blocked because drill container exists.
+Live staging: 15/15 running.
+
+Scope: Isolated database recovery on the same VM.
+Business data recovery and full-system SLA not yet verified.

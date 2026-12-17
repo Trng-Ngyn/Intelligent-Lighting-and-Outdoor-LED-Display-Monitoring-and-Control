@@ -1,0 +1,11 @@
+[Unit]
+Description=PCCOM W8 Backup Every 12 Hours
+
+[Timer]
+OnCalendar=*-*-* 00,12:00:00 UTC
+Persistent=true
+AccuracySec=1min
+Unit=pccom-w8-backup.service
+
+[Install]
+WantedBy=timers.target

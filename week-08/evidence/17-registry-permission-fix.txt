@@ -1,0 +1,6 @@
+===== BEFORE FIX =====
+600 1000:1000 /home/azureuser/W8-TL/drill/deployment-r1/source/.staging/registry.json
+===== FIX REGISTRY PERMISSION =====
+===== AFTER FIX =====
+640 10001:1000 /home/azureuser/W8-TL/drill/deployment-r1/source/.staging/registry.json
+REGISTRY PERMISSION FIX: COMPLETE

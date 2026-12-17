@@ -1,0 +1,42 @@
+===== DOCKER VERSION =====
+Client: Docker Engine - Community
+ Version:           29.10.1
+ API version:       1.57
+ Go version:        go1.27.4
+ Git commit:        c48360f
+ Built:             Tue Nov 24 19:44:17 2026
+ OS/Arch:           linux/amd64
+ Context:           default
+
+Server: Docker Engine - Community
+ Engine:
+  Version:          29.10.1
+  API version:      1.57 (minimum version 1.40)
+  Go version:       go1.27.4
+  Git commit:       54cd494
+  Built:            Tue Nov 24 19:44:40 2026
+  OS/Arch:          linux/amd64
+  Experimental:     false
+ containerd:
+  Version:          v2.4.2
+  GitCommit:        b7a25261e029d68978bbf290df0a62fc819b3c51
+ runc:
+  Version:          1.5.3
+  GitCommit:        v1.5.3-0-g46365c62
+ docker-init:
+  Version:          0.19.0
+  GitCommit:        de40ad0
+===== STORAGE CONFIGURATION =====
+StorageDriver=overlayfs
+DriverStatus=[["driver-type","io.containerd.snapshotter.v1"]]
+DockerRootDir=/var/lib/docker
+CgroupDriver=systemd
+CgroupVersion=2
+===== CURRENT CADVISOR =====
+Image=gcr.io/cadvisor/cadvisor:v0.52.1 ImageID=sha256:f40e65878e25c2e78ea037f73a449527a0fb994e303dc3e34cb6b187b4b91435
+===== CADVISOR ARGUMENTS =====
+["--docker_only=true","--housekeeping_interval=30s"]
+===== STORAGE DIRECTORIES =====
+drwx------ 13 root root 4096 Dec 10 13:02 /var/lib/containerd
+drwx------  3 root root 4096 Dec 10 13:03 /var/lib/containerd/io.containerd.snapshotter.v1.overlayfs
+drwx--x--- 12 root root 4096 Dec 10 14:13 /var/lib/docker

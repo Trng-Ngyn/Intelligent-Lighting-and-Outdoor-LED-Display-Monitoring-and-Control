@@ -1,0 +1,25 @@
+===== GENERATE ISOLATED IOT RUNTIME =====
+2026-12-16T10:05:49+00:00
+IOT BOOTSTRAP: PASS
+===== VERIFY CERTIFICATE IDENTITY =====
+/home/azureuser/W8-TL/drill/iot-integration-r1/.staging/pki/esp32-b70a44f1-fd4d-5973-827e-6807d9395da8/client.crt: OK
+subject=CN = esp32-b70a44f1-fd4d-5973-827e-6807d9395da8
+notBefore=Dec 16 10:05:52 2026 GMT
+notAfter=Dec 16 10:05:52 2027 GMT
+IOT CLIENT CERTIFICATE: PASS
+===== MQTT DEVICE ACL =====
+PASS | topic write telemetry/v1/SITE_01/light/LGT_NODE_004
+PASS | topic write alerts/v1/SITE_01/light/LGT_NODE_004
+PASS | topic write status/v1/SITE_01/light/LGT_NODE_004
+PASS | topic read commands/v1/SITE_01/light/LGT_NODE_004/dim
+PASS | topic write commands/v1/SITE_01/light/LGT_NODE_004/dim/result
+IOT DEVICE ACL VALIDATION: PASS
+===== LIVE REGISTRY PROTECTION =====
+LIVE REGISTRY UNCHANGED: PASS
+===== LIVE STAGING HEALTH =====
+2026-12-16T10:01:26+00:00 | Containers=15/15 | Unhealthy=0 | HTTPS=ok | PASS
+2026-12-16T10:02:27+00:00 | Containers=15/15 | Unhealthy=0 | HTTPS=ok | PASS
+2026-12-16T10:03:28+00:00 | Containers=15/15 | Unhealthy=0 | HTTPS=ok | PASS
+2026-12-16T10:04:29+00:00 | Containers=15/15 | Unhealthy=0 | HTTPS=ok | PASS
+2026-12-16T10:05:30+00:00 | Containers=15/15 | Unhealthy=0 | HTTPS=ok | PASS
+ISOLATED IOT RUNTIME PREPARATION: PASS

@@ -1,0 +1,78 @@
+===== UPGRADE PREFLIGHT =====
+2026-12-17T03:53:22+00:00
+===== RELEASE BASELINE VERIFICATION =====
+2026-12-17T03:53:22.942761+00:00
+Release: 20261216-r1
+
+===== COMPOSE INTEGRITY =====
+Expected: 1271068239d971df24211673729e98a97ccecf21e2f05b0d2eba0a929e65ff00
+Actual:   1271068239d971df24211673729e98a97ccecf21e2f05b0d2eba0a929e65ff00
+COMPOSE INTEGRITY: PASS
+
+===== IMAGE AND CONTAINER VERIFICATION =====
+PASS | adaptive | running | sha256:f97c4538d999134d4
+PASS | ai-inference | running | sha256:617f018dc0bde60d0
+PASS | ai-telemetry-adapter | running | sha256:f97c4538d999134d4
+PASS | alloy | running | sha256:9acc2529bc1edb7f5
+PASS | api | running | sha256:f97c4538d999134d4
+PASS | cadvisor | running | sha256:f40e65878e25c2e78
+PASS | grafana | running | sha256:b5b59bfc7561634c2
+PASS | ingestion | running | sha256:f97c4538d999134d4
+PASS | loki | running | sha256:c316b7c7589a5eeca
+PASS | migrate | exited | sha256:f97c4538d999134d4
+PASS | mosquitto | running | sha256:5536f54a41a0c1991
+PASS | portainer | running | sha256:18616fff2998f8ca0
+PASS | prometheus | running | sha256:63805ebb8d2b39201
+PASS | socket-proxy | running | sha256:3400c429c5f9e1b21
+PASS | timescaledb | running | sha256:6a6b7d7a346d7c6be
+PASS | web | running | sha256:057d6e541f0d7c65d
+
+===== SUMMARY =====
+Service count: 16
+Running services: 15
+Completed migration: 1
+Unique images: 12
+IMAGE DRIFT: NONE
+FROZEN TAG DRIFT: NONE
+RELEASE BASELINE VERIFICATION: PASS
+===== UPDATE CADVISOR IMAGE =====
+cAdvisor image configuration updated.
+ONLY CADVISOR IMAGE CHANGED: PASS
+===== RECREATE CADVISOR ONLY =====
+ Container pccom-staging-cadvisor-1 Recreate 
+ Container pccom-staging-cadvisor-1 Recreated 
+ Container pccom-staging-cadvisor-1 Starting 
+ Container pccom-staging-cadvisor-1 Started 
+ Container pccom-staging-cadvisor-1 Waiting 
+ Container pccom-staging-cadvisor-1 Healthy 
+Upgrade duration: 32 seconds
+CADVISOR IMAGE VERIFICATION: PASS
+===== OTHER CONTAINERS =====
+OTHER CONTAINERS UNCHANGED: PASS
+===== PROMETHEUS METRICS VALIDATION =====
+Attempt: 1
+CPU: 0/15
+RAM: 15/15
+Attempt: 2
+CPU: 5/15
+RAM: 15/15
+Attempt: 3
+CPU: 5/15
+RAM: 15/15
+Attempt: 4
+CPU: 11/15
+RAM: 15/15
+Attempt: 5
+CPU: 15/15
+RAM: 15/15
+PROMETHEUS CPU AND RAM: PASS
+===== LIVE STAGING HEALTH =====
+ok
+2026-12-17T03:49:53+00:00 | Containers=15/15 | Unhealthy=0 | HTTPS=ok | PASS
+2026-12-17T03:50:54+00:00 | Containers=15/15 | Unhealthy=0 | HTTPS=ok | PASS
+2026-12-17T03:51:55+00:00 | Containers=15/15 | Unhealthy=0 | HTTPS=ok | PASS
+2026-12-17T03:52:56+00:00 | Containers=15/15 | Unhealthy=0 | HTTPS=ok | PASS
+2026-12-17T03:53:56+00:00 | Containers=15/15 | Unhealthy=0 | HTTPS=ok | PASS
+===== BACKUP LOCATION =====
+/home/azureuser/W8-TL/backup/cadvisor-upgrade-20261217-035322
+CADVISOR UPGRADE: PASS

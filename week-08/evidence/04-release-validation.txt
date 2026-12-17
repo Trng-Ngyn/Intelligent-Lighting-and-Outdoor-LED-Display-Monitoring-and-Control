@@ -1,0 +1,103 @@
+===== RELEASE FILES =====
+total 16K
+-rw-rw-r-- 1 azureuser azureuser 9.1K Dec 16 08:28 Release-Freeze-Manifest.json
+-rw-rw-r-- 1 azureuser azureuser 1.4K Dec 16 08:28 compose.freeze.yml
+===== FROZEN DOCKER IMAGES =====
+IMAGE                                                ID             DISK USAGE   CONTENT SIZE   EXTRA
+pccom-w8-baseline/adaptive:20261216-r1               f97c4538d999        348MB         81.6MB   U    
+pccom-w8-baseline/ai-inference:20261216-r1           617f018dc0bd       2.33GB          477MB   U    
+pccom-w8-baseline/ai-telemetry-adapter:20261216-r1   f97c4538d999        348MB         81.6MB   U    
+pccom-w8-baseline/alloy:20261216-r1                  9acc2529bc1e        957MB          225MB   U    
+pccom-w8-baseline/api:20261216-r1                    f97c4538d999        348MB         81.6MB   U    
+pccom-w8-baseline/cadvisor:20261216-r1               f40e65878e25        115MB         33.4MB   U    
+pccom-w8-baseline/grafana:20261216-r1                b5b59bfc7561        897MB          187MB   U    
+pccom-w8-baseline/ingestion:20261216-r1              f97c4538d999        348MB         81.6MB   U    
+pccom-w8-baseline/loki:20261216-r1                   c316b7c7589a        210MB         48.6MB   U    
+pccom-w8-baseline/migrate:20261216-r1                f97c4538d999        348MB         81.6MB   U    
+pccom-w8-baseline/mosquitto:20261216-r1              5536f54a41a0       23.9MB         7.73MB   U    
+pccom-w8-baseline/portainer:20261216-r1              18616fff2998        201MB         45.4MB   U    
+pccom-w8-baseline/prometheus:20261216-r1             63805ebb8d2b        440MB          124MB   U    
+pccom-w8-baseline/socket-proxy:20261216-r1           3400c429c5f9       49.2MB         15.1MB   U    
+pccom-w8-baseline/timescaledb:20261216-r1            6a6b7d7a346d       2.34GB          579MB   U    
+pccom-w8-baseline/web:20261216-r1                    057d6e541f0d        102MB         28.7MB   U    
+===== FROZEN COMPOSE =====
+services:
+  adaptive:
+    image: "pccom-w8-baseline/adaptive:20261216-r1"
+    pull_policy: never
+  ai-inference:
+    image: "pccom-w8-baseline/ai-inference:20261216-r1"
+    pull_policy: never
+  ai-telemetry-adapter:
+    image: "pccom-w8-baseline/ai-telemetry-adapter:20261216-r1"
+    pull_policy: never
+  alloy:
+    image: "pccom-w8-baseline/alloy:20261216-r1"
+    pull_policy: never
+  api:
+    image: "pccom-w8-baseline/api:20261216-r1"
+    pull_policy: never
+  cadvisor:
+    image: "pccom-w8-baseline/cadvisor:20261216-r1"
+    pull_policy: never
+  grafana:
+    image: "pccom-w8-baseline/grafana:20261216-r1"
+    pull_policy: never
+  ingestion:
+    image: "pccom-w8-baseline/ingestion:20261216-r1"
+    pull_policy: never
+  loki:
+    image: "pccom-w8-baseline/loki:20261216-r1"
+    pull_policy: never
+  migrate:
+    image: "pccom-w8-baseline/migrate:20261216-r1"
+    pull_policy: never
+  mosquitto:
+    image: "pccom-w8-baseline/mosquitto:20261216-r1"
+    pull_policy: never
+  portainer:
+    image: "pccom-w8-baseline/portainer:20261216-r1"
+    pull_policy: never
+  prometheus:
+    image: "pccom-w8-baseline/prometheus:20261216-r1"
+    pull_policy: never
+  socket-proxy:
+    image: "pccom-w8-baseline/socket-proxy:20261216-r1"
+    pull_policy: never
+  timescaledb:
+    image: "pccom-w8-baseline/timescaledb:20261216-r1"
+    pull_policy: never
+  web:
+    image: "pccom-w8-baseline/web:20261216-r1"
+    pull_policy: never
+===== COMPOSE VALIDATION =====
+COMPOSE VALIDATION: PASS
+===== CURRENT STAGING =====
+NAME                                   IMAGE                                                                                                       COMMAND                  SERVICE                CREATED      STATUS                  PORTS
+pccom-staging-adaptive-1               pccom-staging-api:scrum50-8747902                                                                           "python -m adaptive.…"   adaptive               5 days ago   Up 5 days               
+pccom-staging-ai-inference-1           pccom-staging-ai-inference:local                                                                            "uvicorn app.main:ap…"   ai-inference           5 days ago   Up 5 days (healthy)     8000/tcp
+pccom-staging-ai-telemetry-adapter-1   pccom-staging-api:scrum50-8747902                                                                           "python ai-inference…"   ai-telemetry-adapter   5 days ago   Up 5 days (healthy)     
+pccom-staging-alloy-1                  grafana/alloy:v1.22.0                                                                                       "/bin/alloy run --st…"   alloy                  5 days ago   Up 5 days               
+pccom-staging-api-1                    pccom-staging-api:scrum50-8747902                                                                           "uvicorn staging_api…"   api                    5 days ago   Up 5 days (healthy)     
+pccom-staging-cadvisor-1               gcr.io/cadvisor/cadvisor:v0.52.1                                                                            "/usr/bin/cadvisor -…"   cadvisor               5 days ago   Up 5 days (healthy)     8080/tcp
+pccom-staging-grafana-1                grafana/grafana:12.0.2                                                                                      "/run.sh"                grafana                5 days ago   Up 5 days               127.0.0.1:3000->3000/tcp
+pccom-staging-ingestion-1              pccom-staging-api:scrum50-8747902                                                                           "python -m ingestion…"   ingestion              5 days ago   Up 5 days (healthy)     
+pccom-staging-loki-1                   grafana/loki:3.7.0                                                                                          "/usr/bin/loki -conf…"   loki                   5 days ago   Up 5 days               3100/tcp
+pccom-staging-migrate-1                pccom-staging-api:scrum50-8747902                                                                           "python tools/stagin…"   migrate                5 days ago   Exited (0) 5 days ago   
+pccom-staging-mosquitto-1              pccom-staging-mqtt:local                                                                                    "/docker-entrypoint.…"   mosquitto              5 days ago   Up 5 days (healthy)     1883/tcp, 0.0.0.0:8883->8883/tcp, [::]:8883->8883/tcp
+pccom-staging-portainer-1              portainer/portainer-ce:2.45.4                                                                               "/portainer"             portainer              5 days ago   Up 5 days               8000/tcp, 9000/tcp, 127.0.0.1:9443->9443/tcp
+pccom-staging-prometheus-1             prom/prometheus:v3.5.0                                                                                      "/bin/prometheus --c…"   prometheus             5 days ago   Up 5 days               127.0.0.1:9090->9090/tcp
+pccom-staging-socket-proxy-1           ghcr.io/tecnativa/docker-socket-proxy:v0.4.1                                                                "docker-entrypoint.s…"   socket-proxy           5 days ago   Up 5 days               2375/tcp
+pccom-staging-timescaledb-1            timescale/timescaledb:2.32.0-pg17@sha256:6a6b7d7a346d7c6be03a310c240706f3bbc6d7adbdf3fbc07823570b34337f5e   "docker-entrypoint.s…"   timescaledb            5 days ago   Up 5 days (healthy)     5432/tcp
+pccom-staging-web-1                    pccom-staging-web:local                                                                                     "/docker-entrypoint.…"   web                    5 days ago   Up 5 days (healthy)     80/tcp, 0.0.0.0:443->8443/tcp, [::]:443->8443/tcp
+===== UPTIME SUMMARY =====
+Total: 8156
+PASS: 8155
+FAIL: 1
+Sample pass rate: 99.9877%
+===== LATEST HEALTH =====
+2026-12-16T08:23:51+00:00 | Containers=15/15 | Unhealthy=0 | HTTPS=ok | PASS
+2026-12-16T08:24:52+00:00 | Containers=15/15 | Unhealthy=0 | HTTPS=ok | PASS
+2026-12-16T08:25:53+00:00 | Containers=15/15 | Unhealthy=0 | HTTPS=ok | PASS
+2026-12-16T08:26:54+00:00 | Containers=15/15 | Unhealthy=0 | HTTPS=ok | PASS
+2026-12-16T08:27:55+00:00 | Containers=15/15 | Unhealthy=0 | HTTPS=ok | PASS

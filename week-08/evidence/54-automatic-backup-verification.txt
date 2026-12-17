@@ -1,0 +1,15 @@
+===== LATEST SUCCESSFUL BACKUP =====
+/var/backups/pccom-w8/20261217-000007
+===== BACKUP INTEGRITY =====
+./backup-completed.txt: OK
+./database-backup-end.txt: OK
+./database-backup-start.txt: OK
+./database-globals.sql: OK
+./database-restore-list.txt: OK
+./image-inventory.txt: OK
+./led-media.tar.gz: OK
+./pccom_staging.dump: OK
+./source-runtime.tar.gz: OK
+===== BACKUP SIZE =====
+4.5M	/var/backups/pccom-w8/20261217-000007
+AUTOMATIC BACKUP VERIFICATION: PASS

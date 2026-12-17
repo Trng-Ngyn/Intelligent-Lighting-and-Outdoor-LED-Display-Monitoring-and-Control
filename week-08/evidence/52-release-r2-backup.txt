@@ -1,0 +1,10 @@
+===== BACKUP R2 CONFIGURATION =====
+===== BACKUP NEW CADVISOR IMAGE =====
+Release-Freeze-Manifest.json: OK
+compose.freeze.yml: OK
+docker-compose.staging.yml: OK
+cadvisor-image.tar.gz: OK
+README.txt: OK
+===== BACKUP SIZE =====
+30M	/home/azureuser/W8-TL/backup/20261217-r2-monitoring-delta
+R2 MONITORING DELTA BACKUP: PASS
