@@ -224,7 +224,14 @@ services:
     logging: *logging
     networks: [data,monitor]
   cadvisor:
-    image: gcr.io/cadvisor/cadvisor:v0.52.1
+    image: ghcr.io/google/cadvisor@sha256:e02855207ec07bb45ee41f720645945251f093f24c28f8c29cf718490f784922
+    restart: unless-stopped
+    privileged: true
+    devices: ["/dev/kmsg:/dev/kmsg"]
+    volumes: ["/:/rootfs:ro","/var/run:/var/run:ro","/sys:/sys:ro","/var/lib/docker:/var/lib/docker:ro","/dev/disk:/dev/disk:ro"]
+    command: ["--docker_only=true","--housekeeping_interval=30s"]
+    logging: *logging
+    networks: [monitor]
     restart: unless-stopped
     privileged: true
     devices: ["/dev/kmsg:/dev/kmsg"]
