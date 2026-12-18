@@ -232,13 +232,6 @@ services:
     command: ["--docker_only=true","--housekeeping_interval=30s"]
     logging: *logging
     networks: [monitor]
-    restart: unless-stopped
-    privileged: true
-    devices: ["/dev/kmsg:/dev/kmsg"]
-    volumes: ["/:/rootfs:ro","/var/run:/var/run:ro","/sys:/sys:ro","/var/lib/docker:/var/lib/docker:ro","/dev/disk:/dev/disk:ro"]
-    command: ["--docker_only=true","--housekeeping_interval=30s"]
-    logging: *logging
-    networks: [monitor]
   socket-proxy:
     image: ghcr.io/tecnativa/docker-socket-proxy:v0.4.1
     restart: unless-stopped
