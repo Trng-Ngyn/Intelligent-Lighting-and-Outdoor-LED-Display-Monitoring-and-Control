@@ -331,14 +331,38 @@ def run():
             timeout=25,
         )
 
-        # 6. Tamper-evident audit chain verification (SEC 04)
+        # 5b. Revoke approved/active content E2E (DSP 04) + playback fallback check
+        _, rev_res = http_call(
+            "POST", f"/content/{cid}/revoke",
+            {"reason": "W8 E2E revocation acceptance check"},
+            token=approver_tok,
+            expect_status=202,
+        )
+        assert rev_res["contentStatus"] == "revoked"
+        wait_for(
+            lambda: any(e["channel"] == "content" and e["body"].get("action") == "REVOKE_MANIFEST" for e in mqtt_events),
+            "Signed REVOKE_MANIFEST MQTT command did not arrive",
+        )
+        _, pb_after_revoke = http_call("GET", f"/led/displays/{led['asset_id']}/playback", token=publisher_tok, expect_status=200)
+        assert pb_after_revoke["mode"] == "fallback"
+
+        # 6. Tamper-evident audit chain & SEC 04 completeness verification
+        _, audit_events = http_call("GET", f"/audit-events?target=content:{cid}", token=auditor_tok, expect_status=200)
+        by_action = {e["action"]: e for e in audit_events}
+        for required_action in ("CONTENT_CREATED", "APPROVAL_SUBMITTED", "APPROVAL_APPROVED", "CONTENT_PUBLISHED", "CONTENT_REVOKED"):
+            assert required_action in by_action, f"Missing audit action {required_action}"
+        assert by_action["CONTENT_PUBLISHED"]["requestedBy"] == author_u["user_id"]
+        assert by_action["CONTENT_PUBLISHED"]["approvedBy"] == approver_u["user_id"]
+        assert by_action["CONTENT_PUBLISHED"]["executedBy"] == publisher_u["user_id"]
+        assert by_action["CONTENT_REVOKED"]["finalState"] == "revoked"
+
         _, audit_check = http_call("GET", "/audit-events/verify", token=auditor_tok, expect_status=200)
         assert audit_check["valid"] is True and audit_check["checked_events"] > 0
         assert not callback_errors, callback_errors
 
         print(json.dumps({
             "w7_staging_acceptance": "PASS",
-            "led_state_machine": "draft->review->approved->scheduled->active->expired",
+            "led_state_machine": "draft->review->approved->scheduled->active->revoked/expired",
             "anti_self_approval_enforced": True,
             "emergency_2fa_and_ttl_restore": True,
             "openapi_dimming_e2e_verified": True,

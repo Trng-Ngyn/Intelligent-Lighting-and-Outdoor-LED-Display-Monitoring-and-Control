@@ -274,6 +274,83 @@ def test_led_content_full_state_machine_rbac_invalidation_and_expiry(client, db)
         json={"scheduleMode": "immediate"},
     ).status_code == 409
 
+    # 9. Week 08 Revoke E2E (Approved -> Scheduled -> Active -> Revoked + MQTT REVOKE_MANIFEST + Playback fallback)
+    rev_draft = client.post(
+        "/api/v1/content",
+        headers=_headers(users["CONTENT_AUTHOR"]["token"]),
+        json={
+            "title": "Revocable Campaign",
+            "mediaUri": "https://cdn.pccom.vn/revocable.mp4",
+            "mediaType": "video/mp4",
+            "targetIds": [LED_ID],
+            "startAt": (now - timedelta(seconds=5)).isoformat(),
+            "endAt": (now + timedelta(hours=2)).isoformat(),
+            "timeZone": "Asia/Ho_Chi_Minh",
+            "contentRightsReference": "PCCOM-REV-2026",
+        },
+    )
+    assert rev_draft.status_code == 201, rev_draft.text
+    rcid = rev_draft.json()["contentId"]
+    # Explicit null fields in PATCH must not trigger 500; whitespace-only must return 422
+    assert client.patch(
+        f"/api/v1/content/{rcid}",
+        headers=_headers(users["CONTENT_AUTHOR"]["token"]),
+        json={"title": None, "description": "Safe partial update"},
+    ).status_code == 200
+    assert client.patch(
+        f"/api/v1/content/{rcid}",
+        headers=_headers(users["CONTENT_AUTHOR"]["token"]),
+        json={"title": "   "},
+    ).status_code == 422
+    raid = client.post(
+        f"/api/v1/content/{rcid}/submit-approval",
+        headers=_headers(users["CONTENT_AUTHOR"]["token"]),
+    ).json()["approvalId"]
+    # Enriched approval list includes contentTitle and authorUsername for FE
+    approvals_list = client.get(
+        "/api/v1/approvals?status=pending",
+        headers=_headers(users["CONTENT_APPROVER"]["token"]),
+    ).json()["items"]
+    assert any(a["approvalId"] == raid and a["contentTitle"] == "Revocable Campaign" for a in approvals_list)
+    assert client.post(
+        f"/api/v1/approvals/{raid}/decision",
+        headers=_headers(users["CONTENT_APPROVER"]["token"]),
+        json={"decision": "approve", "comment": "Approved for revoke test"},
+    ).json()["contentStatus"] == "approved"
+    assert client.post(
+        f"/api/v1/content/{rcid}/publish",
+        headers=_headers(users["CONTENT_PUBLISHER"]["token"]),
+        json={"scheduleMode": "immediate"},
+    ).status_code == 202
+    rev_res = client.post(
+        f"/api/v1/content/{rcid}/revoke",
+        headers=_headers(users["CONTENT_APPROVER"]["token"]),
+        json={"reason": "Compliance takedown during demo"},
+    )
+    assert rev_res.status_code == 202 and rev_res.json()["contentStatus"] == "revoked"
+    d.tick()
+    d.tick()
+    pb_after_rev = client.get(
+        f"/api/v1/led/displays/{LED_ID}/playback",
+        headers=_headers(users["CONTENT_APPROVER"]["token"]),
+    ).json()
+    assert pb_after_rev["mode"] == "fallback"
+
+    # Verify SEC 04 audit trail records requester, approver, executor, and final state
+    audit_items = client.get(
+        f"/api/v1/audit-events?target=content:{rcid}",
+        headers={"Authorization": f"Bearer {users['AUDITOR']['token']}", "X-Tenant-Id": TENANT_ID},
+    ).json()
+    actions_map = {e["action"]: e for e in audit_items}
+    assert "CONTENT_PUBLISHED" in actions_map
+    assert actions_map["CONTENT_PUBLISHED"]["requestedBy"] == users["CONTENT_AUTHOR"]["user_id"]
+    assert actions_map["CONTENT_PUBLISHED"]["approvedBy"] == users["CONTENT_APPROVER"]["user_id"]
+    assert actions_map["CONTENT_PUBLISHED"]["executedBy"] == users["CONTENT_PUBLISHER"]["user_id"]
+    assert actions_map["CONTENT_PUBLISHED"]["finalState"] == "scheduled"
+    assert "CONTENT_REVOKED" in actions_map
+    assert actions_map["CONTENT_REVOKED"]["executedBy"] == users["CONTENT_APPROVER"]["user_id"]
+    assert actions_map["CONTENT_REVOKED"]["finalState"] == "revoked"
+
 
 def test_emergency_broadcast_2fa_precedence_and_automatic_ttl_expiry(client, db):
     users = _provision_rbac_users(client)
@@ -471,11 +548,36 @@ def test_openapi_dimming_e2e_and_tamper_evident_audit_log(client, db):
     assert cmd_status.json()["status"] == "verified"
     assert cmd_status.json()["result"]["observed_value"] == {"kind": "dimming_pct", "value": 80}
 
-    # SEC 04: Tamper-evident append-only audit log
+    # /auth/me returns tenant_id, site_ids, scopes for FE header bootstrapping
+    me = client.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {users['OPERATOR']['token']}"}).json()
+    assert me["tenant_id"] == TENANT_ID and SITE_ID in me["site_ids"] and len(me["scopes"]) >= 1
+
+    # Operations telemetry series endpoint used by Frontend Energy charts
+    series_res = client.get(
+        "/api/v1/analytics/telemetry/operations-series",
+        headers=_headers(users["OPERATOR"]["token"]),
+        params={
+            "tenant_id": TENANT_ID,
+            "site_id": SITE_ID,
+            "start_time": (datetime.now(timezone.utc) - timedelta(hours=1)).isoformat(),
+            "end_time": (datetime.now(timezone.utc) + timedelta(minutes=5)).isoformat(),
+            "bucket_s": 300,
+        },
+    )
+    assert series_res.status_code == 200, series_res.text
+    assert len(series_res.json()["items"]) >= 1
+
+    # SEC 04: Tamper-evident append-only audit log with full requestedBy/approvedBy/executedBy/finalState
     verify = client.get("/api/v1/audit-events/verify", headers={"Authorization": f"Bearer {users['AUDITOR']['token']}", "X-Tenant-Id": TENANT_ID})
     assert verify.status_code == 200 and verify.json()["valid"] is True
-    events = client.get("/api/v1/audit-events", headers={"Authorization": f"Bearer {users['AUDITOR']['token']}", "X-Tenant-Id": TENANT_ID})
-    assert events.status_code == 200 and len(events.json()) > 0
+    events = client.get("/api/v1/audit-events?category=control", headers={"Authorization": f"Bearer {users['AUDITOR']['token']}", "X-Tenant-Id": TENANT_ID})
+    assert events.status_code == 200 and len(events.json()) >= 2
+    control_actions = {e["action"]: e for e in events.json()}
+    assert "LIGHTING_DIM_REQUESTED" in control_actions
+    assert "LIGHTING_DIM_VERIFIED" in control_actions
+    assert control_actions["LIGHTING_DIM_VERIFIED"]["finalState"] == "verified"
+    assert control_actions["LIGHTING_DIM_VERIFIED"]["requestedBy"] == users["OPERATOR"]["user_id"]
+    assert control_actions["LIGHTING_DIM_VERIFIED"]["executedBy"] == users["OPERATOR"]["user_id"]
 
     # Database trigger MUST reject UPDATE and DELETE on lighting.audit_events (TC-12)
     with pytest.raises(psycopg.Error):

@@ -7,12 +7,14 @@ from typing import Any
 from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
+from app.core.config import settings
 from app.core.security import current_user
 
 from .audit import record_audit_event, require_scoped_roles, verify_audit_chain
 from .db import connection
+from .domain import strip_str_before, utc_dt
 from .security_utils import (
     ROLE_CATALOG,
     VALID_ROLES,
@@ -31,6 +33,18 @@ class UserCreateRequest(BaseModel):
     roles: list[str] = Field(min_length=1, max_length=6)
     site_ids: list[UUID] = Field(min_length=1, max_length=50)
     enable_mfa: bool = False
+
+    @field_validator("username", "display_name", mode="before")
+    @classmethod
+    def _clean_user_strings(cls, value: Any) -> Any:
+        return strip_str_before(value)
+
+
+def _clean_query_filter(value: str | None) -> str | None:
+    if value is None:
+        return None
+    cleaned = value.strip()
+    return None if not cleaned or cleaned.lower() == "all" else cleaned
 
 
 class RoleAssignmentRequest(BaseModel):
@@ -102,10 +116,13 @@ def create_user(
             category="admin",
             action="USER_CREATED",
             actor_id=user["user_id"],
+            requested_by=user["user_id"],
+            approved_by=user["user_id"],
             executed_by=user["user_id"],
             target=f"user:{user_id}",
             policy_outcome="allowed",
             final_state="active",
+            correlation_id=user_id,
             details={
                 "username": body.username,
                 "roles": unique_roles,
@@ -232,10 +249,13 @@ def assign_user_roles(
             category="admin",
             action="USER_ROLES_UPDATED",
             actor_id=user["user_id"],
+            requested_by=user["user_id"],
+            approved_by=user["user_id"],
             executed_by=user["user_id"],
             target=f"user:{user_id}",
             policy_outcome="allowed",
             final_state="updated",
+            correlation_id=user_id,
             details={"roles": unique_roles, "site_ids": [str(s) for s in unique_sites]},
         )
     return {"roles": unique_roles, "site_ids": [str(s) for s in unique_sites]}
@@ -247,12 +267,21 @@ def list_audit_events(
     siteId: UUID | None = Query(default=None),
     category: str | None = Query(default=None),
     action: str | None = Query(default=None),
+    target: str | None = Query(default=None),
+    actorId: UUID | None = Query(default=None),
+    policyOutcome: str | None = Query(default=None),
+    correlationId: UUID | None = Query(default=None),
     from_time: datetime | None = Query(default=None, alias="from"),
     to_time: datetime | None = Query(default=None, alias="to"),
     limit: int = Query(default=100, ge=1, le=500),
     user: dict = Depends(current_user),
 ):
     """Query append-only audit trail (ADMIN or AUDITOR only, scoped to tenant/site)."""
+    clean_category = _clean_query_filter(category)
+    clean_action = _clean_query_filter(action)
+    clean_target = _clean_query_filter(target)
+    clean_outcome = _clean_query_filter(policyOutcome)
+
     with connection(dicts=True) as conn:
         require_scoped_roles(
             conn,
@@ -269,12 +298,24 @@ def list_audit_events(
         if siteId is not None:
             clauses.append("site_id = %s")
             params.append(siteId)
-        if category:
+        if clean_category:
             clauses.append("category = %s")
-            params.append(category)
-        if action:
+            params.append(clean_category.lower())
+        if clean_action:
             clauses.append("action = %s")
-            params.append(action)
+            params.append(clean_action)
+        if clean_target:
+            clauses.append("target = %s")
+            params.append(clean_target)
+        if actorId is not None:
+            clauses.append("actor_id = %s")
+            params.append(actorId)
+        if clean_outcome:
+            clauses.append("policy_outcome = %s")
+            params.append(clean_outcome.lower())
+        if correlationId is not None:
+            clauses.append("correlation_id = %s")
+            params.append(correlationId)
         if from_time is not None:
             clauses.append("created_at >= %s")
             params.append(from_time)
@@ -283,7 +324,7 @@ def list_audit_events(
             params.append(to_time)
         rows = conn.execute(
             f"""
-            SELECT event_id, tenant_id, site_id, category, action, actor_id,
+            SELECT seq, event_id, tenant_id, site_id, category, action, actor_id,
                    requested_by, approved_by, executed_by, target, policy_outcome,
                    final_state, reason, correlation_id, details, prev_hash, event_hash, created_at
             FROM lighting.audit_events
@@ -294,24 +335,50 @@ def list_audit_events(
             [*params, limit],
         ).fetchall()
 
+        user_ids = sorted({
+            str(uid)
+            for r in rows
+            for uid in (r["actor_id"], r["requested_by"], r["approved_by"], r["executed_by"])
+            if uid is not None
+        })
+        usernames: dict[str, str] = {}
+        if str(settings.dev_user_id) in user_ids:
+            usernames[str(settings.dev_user_id)] = settings.dev_username
+        if user_ids:
+            user_rows = conn.execute(
+                "SELECT user_id, username FROM lighting.users WHERE user_id = ANY(%s::uuid[])",
+                (user_ids,),
+            ).fetchall()
+            for urow in user_rows:
+                usernames[str(urow["user_id"])] = urow["username"]
+
+    def _uname(uid: Any) -> str | None:
+        return usernames.get(str(uid)) if uid is not None else None
+
     return [
         {
+            "seq": r["seq"],
             "eventId": str(r["event_id"]),
             "tenantId": str(r["tenant_id"]),
             "siteId": str(r["site_id"]) if r["site_id"] else None,
             "category": r["category"],
             "action": r["action"],
             "actorId": str(r["actor_id"]),
+            "actorUsername": _uname(r["actor_id"]),
             "requestedBy": str(r["requested_by"]) if r["requested_by"] else None,
+            "requestedByUsername": _uname(r["requested_by"]),
             "approvedBy": str(r["approved_by"]) if r["approved_by"] else None,
+            "approvedByUsername": _uname(r["approved_by"]),
             "executedBy": str(r["executed_by"]) if r["executed_by"] else None,
+            "executedByUsername": _uname(r["executed_by"]),
             "target": r["target"],
-            "timestamp": r["created_at"].isoformat(),
+            "timestamp": utc_dt(r["created_at"]).isoformat(),
             "policyOutcome": r["policy_outcome"],
             "finalState": r["final_state"],
             "reason": r["reason"],
             "correlationId": str(r["correlation_id"]),
             "details": r["details"],
+            "prevHash": r["prev_hash"],
             "eventHash": r["event_hash"],
         }
         for r in rows

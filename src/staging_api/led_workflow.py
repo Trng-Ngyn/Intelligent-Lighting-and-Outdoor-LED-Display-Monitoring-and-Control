@@ -13,8 +13,9 @@ from typing import Any, Literal
 from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
+from app.core.config import settings
 from app.core.security import current_user
 
 from .audit import record_audit_event, record_denied_audit, require_scoped_roles
@@ -23,8 +24,10 @@ from .domain import (
     ContentCreate,
     ContentUpdate,
     PlaylistItem,
+    blank_to_none_before,
     can_transition_content,
     evaluate_content_validation,
+    strip_str_before,
     utc_dt,
 )
 from .security_utils import (
@@ -42,10 +45,20 @@ ALL_READ_ROLES = {"ADMIN", "OPERATOR", "CONTENT_AUTHOR", "CONTENT_APPROVER", "CO
 class SubmitApprovalRequest(BaseModel):
     note: str | None = Field(default=None, max_length=1000)
 
+    @field_validator("note", mode="before")
+    @classmethod
+    def _clean_note(cls, value: Any) -> Any:
+        return blank_to_none_before(value)
+
 
 class ApprovalDecisionRequest(BaseModel):
     decision: Literal["approve", "reject"]
     comment: str | None = Field(default=None, max_length=2000)
+
+    @field_validator("comment", mode="before")
+    @classmethod
+    def _clean_comment(cls, value: Any) -> Any:
+        return blank_to_none_before(value)
 
 
 class PublishRequest(BaseModel):
@@ -54,9 +67,42 @@ class PublishRequest(BaseModel):
     idempotencyKey: str | None = Field(default=None, min_length=4, max_length=128)
     note: str | None = Field(default=None, max_length=1000)
 
+    @field_validator("idempotencyKey", "note", mode="before")
+    @classmethod
+    def _clean_optional(cls, value: Any) -> Any:
+        return blank_to_none_before(value)
+
 
 class RevokeRequest(BaseModel):
     reason: str = Field(min_length=3, max_length=1000)
+
+    @field_validator("reason", mode="before")
+    @classmethod
+    def _clean_reason(cls, value: Any) -> Any:
+        return strip_str_before(value)
+
+
+def _normalize_filter(value: str | None) -> str | None:
+    if value is None:
+        return None
+    cleaned = value.strip().lower()
+    return None if cleaned in ("", "all") else cleaned
+
+
+def _username_lookup(conn, user_ids: list[Any]) -> dict[str, str]:
+    ids = sorted({str(uid) for uid in user_ids if uid is not None})
+    if not ids:
+        return {}
+    mapping: dict[str, str] = {}
+    if str(settings.dev_user_id) in ids:
+        mapping[str(settings.dev_user_id)] = settings.dev_username
+    rows = conn.execute(
+        "SELECT user_id, username FROM lighting.users WHERE user_id = ANY(%s::uuid[])",
+        (ids,),
+    ).fetchall()
+    for row in rows:
+        mapping[str(row["user_id"])] = row["username"]
+    return mapping
 
 
 def _utc(dt: datetime) -> datetime:
@@ -112,7 +158,10 @@ def _run_content_validation(conn, content: dict[str, Any], now: datetime) -> dic
     return evaluate_content_validation(content, valid_leds, now)
 
 
-def _serialize_content(row: dict[str, Any]) -> dict[str, Any]:
+def _serialize_content(row: dict[str, Any], usernames: dict[str, str] | None = None) -> dict[str, Any]:
+    names = usernames or {}
+    author_id = str(row["author_id"])
+    approved_by = str(row["approved_by"]) if row["approved_by"] else None
     return {
         "contentId": str(row["content_id"]),
         "tenantId": str(row["tenant_id"]),
@@ -121,7 +170,8 @@ def _serialize_content(row: dict[str, Any]) -> dict[str, Any]:
         "description": row["description"],
         "version": row["version"],
         "status": row["status"],
-        "authorId": str(row["author_id"]),
+        "authorId": author_id,
+        "authorUsername": names.get(author_id),
         "mediaUri": row["media_uri"],
         "mediaType": row["media_type"],
         "fileSizeBytes": row["file_size_bytes"],
@@ -142,9 +192,15 @@ def _serialize_content(row: dict[str, Any]) -> dict[str, Any]:
         "validationStatus": row["validation_status"],
         "validationResult": row["validation_result"],
         "validatedAt": _utc(row["validated_at"]).isoformat() if row["validated_at"] else None,
-        "approvedBy": str(row["approved_by"]) if row["approved_by"] else None,
+        "approvedBy": approved_by,
+        "approvedByUsername": names.get(approved_by) if approved_by else None,
         "approvedAt": _utc(row["approved_at"]).isoformat() if row["approved_at"] else None,
         "activeApprovalId": str(row["active_approval_id"]) if row["active_approval_id"] else None,
+        "pendingApprovalId": (
+            str(row["active_approval_id"])
+            if row["status"] == "review" and row["active_approval_id"]
+            else None
+        ),
         "revocationVersion": row["revocation_version"],
         "lastRejectionReason": row["last_rejection_reason"],
         "createdAt": _utc(row["created_at"]).isoformat(),
@@ -152,15 +208,24 @@ def _serialize_content(row: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def _serialize_approval(row: dict[str, Any], content_status: str | None = None) -> dict[str, Any]:
-    data = {
+def _serialize_approval(
+    row: dict[str, Any],
+    content_status: str | None = None,
+    usernames: dict[str, str] | None = None,
+) -> dict[str, Any]:
+    names = usernames or {}
+    author_id = str(row["author_id"])
+    approver_id = str(row["approver_id"]) if row["approver_id"] else None
+    data: dict[str, Any] = {
         "approvalId": str(row["approval_id"]),
         "contentId": str(row["content_id"]),
         "contentVersion": row["content_version"],
         "contentHash": row["content_hash"],
         "manifestDigest": row["manifest_digest"],
-        "authorId": str(row["author_id"]),
-        "approverId": str(row["approver_id"]) if row["approver_id"] else None,
+        "authorId": author_id,
+        "authorUsername": names.get(author_id),
+        "approverId": approver_id,
+        "approverUsername": names.get(approver_id) if approver_id else None,
         "status": row["status"],
         "note": row["note"],
         "comment": row["comment"],
@@ -169,6 +234,14 @@ def _serialize_approval(row: dict[str, Any], content_status: str | None = None) 
     }
     if content_status is not None:
         data["contentStatus"] = content_status
+    if "content_title" in row:
+        data["contentTitle"] = row["content_title"]
+        data["mediaUri"] = row.get("media_uri")
+        data["mediaType"] = row.get("media_type")
+        data["targetIds"] = [str(t) for t in (row.get("target_ids") or [])]
+        data["startAt"] = _utc(row["start_at"]).isoformat() if row.get("start_at") else None
+        data["endAt"] = _utc(row["end_at"]).isoformat() if row.get("end_at") else None
+        data["timeZone"] = row.get("time_zone")
     return data
 
 
@@ -292,11 +365,13 @@ def sync_expired_contents(conn) -> list[dict[str, Any]]:
             actor_id=row["approved_by"] or row["author_id"],
             requested_by=row["author_id"],
             approved_by=row["approved_by"],
+            executed_by=pubs[0]["publisher_id"] if pubs else (row["approved_by"] or row["author_id"]),
             target=f"content:{cid}",
             policy_outcome="allowed",
             final_state="expired",
             reason="Automatic transition on schedule end_at expiry (PUB 02)",
-            details={"version": row["version"], "expired_publications": len(pubs)},
+            correlation_id=cid,
+            details={"content_id": str(cid), "version": row["version"], "expired_publications": len(pubs)},
         )
     return expired_rows
 
@@ -401,12 +476,15 @@ def create_content(
             action="CONTENT_CREATED",
             actor_id=user["user_id"],
             requested_by=user["user_id"],
+            executed_by=user["user_id"],
             target=f"content:{content_id}",
             policy_outcome="allowed",
             final_state="draft",
-            details={"version": 1, "content_hash": content_hash, "targets": target_strs},
+            correlation_id=content_id,
+            details={"version": 1, "title": body.title.strip(), "content_hash": content_hash, "targets": target_strs},
         )
-    return _serialize_content(row)
+        usernames = _username_lookup(conn, [row["author_id"]])
+    return _serialize_content(row, usernames)
 
 
 @router.get("/content")
@@ -414,11 +492,14 @@ def list_content(
     tenant_id: UUID = Header(..., alias="X-Tenant-Id"),
     site_id: UUID = Header(..., alias="X-Site-Id"),
     status: str | None = Query(default=None),
+    search: str | None = Query(default=None, max_length=200),
     page: int = Query(default=1, ge=1),
     pageSize: int = Query(default=20, ge=1, le=100),
     user: dict = Depends(current_user),
 ):
-    normalized_status = "draft" if status == "drafted" else status
+    raw_status = _normalize_filter(status)
+    normalized_status = "draft" if raw_status == "drafted" else raw_status
+    cleaned_search = search.strip() if isinstance(search, str) and search.strip() else None
     run_sync_expired_contents()
     with connection(dicts=True) as conn:
         require_scoped_roles(
@@ -436,6 +517,9 @@ def list_content(
         if normalized_status:
             where += " AND status = %s"
             params.append(normalized_status)
+        if cleaned_search:
+            where += " AND title ILIKE %s"
+            params.append(f"%{cleaned_search}%")
         total = conn.execute(f"SELECT count(*) AS cnt FROM lighting.led_contents {where}", params).fetchone()["cnt"]
         rows = conn.execute(
             f"""
@@ -446,8 +530,12 @@ def list_content(
             """,
             [*params, pageSize, (page - 1) * pageSize],
         ).fetchall()
+        usernames = _username_lookup(
+            conn,
+            [uid for r in rows for uid in (r["author_id"], r["approved_by"])],
+        )
     return {
-        "items": [_serialize_content(r) for r in rows],
+        "items": [_serialize_content(r, usernames) for r in rows],
         "page": page,
         "pageSize": pageSize,
         "total": total,
@@ -474,10 +562,11 @@ def get_content(
             category="publication",
         )
         row = _load_content_in_scope(conn, content_id, tenant_id, site_id)
-        latest_approval = conn.execute(
-            "SELECT * FROM lighting.led_approvals WHERE content_id = %s ORDER BY created_at DESC LIMIT 1",
+        approvals = conn.execute(
+            "SELECT * FROM lighting.led_approvals WHERE content_id = %s ORDER BY created_at DESC LIMIT 20",
             (content_id,),
-        ).fetchone()
+        ).fetchall()
+        latest_approval = approvals[0] if approvals else None
         latest_pub = conn.execute(
             "SELECT * FROM lighting.led_publications WHERE content_id = %s ORDER BY requested_at DESC LIMIT 1",
             (content_id,),
@@ -490,8 +579,13 @@ def get_content(
             if latest_pub
             else []
         )
-    data = _serialize_content(row)
-    data["latestApproval"] = _serialize_approval(latest_approval) if latest_approval else None
+        user_ids = [row["author_id"], row["approved_by"]]
+        for ap in approvals:
+            user_ids.extend([ap["author_id"], ap["approver_id"]])
+        usernames = _username_lookup(conn, user_ids)
+    data = _serialize_content(row, usernames)
+    data["latestApproval"] = _serialize_approval(latest_approval, usernames=usernames) if latest_approval else None
+    data["approvalHistory"] = [_serialize_approval(ap, usernames=usernames) for ap in approvals]
     data["latestPublication"] = _serialize_publication(latest_pub, pub_targets) if latest_pub else None
     return data
 
@@ -504,9 +598,15 @@ def update_content(
     site_id: UUID = Header(..., alias="X-Site-Id"),
     user: dict = Depends(current_user),
 ):
-    updates = body.model_dump(exclude_unset=True)
+    raw_updates = body.model_dump(exclude_unset=True)
+    # Only contentRightsReference is nullable in lighting.led_contents; ignore explicit null on
+    # non-nullable optional PATCH fields so FE form payloads never trigger 500 errors.
+    updates = {
+        k: v for k, v in raw_updates.items()
+        if v is not None or k == "contentRightsReference"
+    }
     if not updates:
-        raise HTTPException(status_code=422, detail="Cần ít nhất một trường để cập nhật")
+        raise HTTPException(status_code=422, detail="Cần ít nhất một trường hợp lệ để cập nhật")
 
     run_sync_expired_contents()
     with connection(dicts=True) as conn, conn.transaction():
@@ -528,6 +628,8 @@ def update_content(
                 category="security",
                 action="CONTENT_UPDATE",
                 actor_id=user["user_id"],
+                requested_by=user["user_id"],
+                executed_by=user["user_id"],
                 target=f"content:{content_id}",
                 final_state=current["status"],
                 reason="Only the content author or ADMIN may edit this draft",
@@ -540,7 +642,7 @@ def update_content(
                 detail=f"Không thể chỉnh sửa nội dung ở trạng thái '{current['status']}'; hãy thu hồi hoặc tạo bản mới",
             )
 
-        title = updates.get("title", current["title"]).strip()
+        title = str(updates.get("title", current["title"])).strip()
         description = updates.get("description", current["description"])
         media_uri = updates.get("mediaUri", current["media_uri"])
         media_type = updates.get("mediaType", current["media_type"])
@@ -575,7 +677,7 @@ def update_content(
 
         brightness_policy = updates.get("brightnessPolicyId", current["brightness_policy_id"])
         fallback_policy = updates.get("fallbackPolicyId", current["fallback_policy_id"])
-        rights_ref = updates.get("contentRightsReference", current["content_rights_reference"])
+        rights_ref = updates["contentRightsReference"] if "contentRightsReference" in updates else current["content_rights_reference"]
         malware_status = updates.get("malwareScanStatus", current["malware_scan_status"])
 
         new_version = current["version"] + 1
@@ -635,14 +737,18 @@ def update_content(
             category="approval" if invalidated else "publication",
             action="APPROVAL_INVALIDATED" if invalidated else "CONTENT_UPDATED",
             actor_id=user["user_id"],
-            requested_by=user["user_id"],
+            requested_by=current["author_id"],
+            approved_by=current["approved_by"] if invalidated else None,
+            executed_by=user["user_id"],
             target=f"content:{content_id}",
             policy_outcome="allowed",
             final_state="draft",
             reason="Previous approval invalidated due to edit (PUB 01)" if invalidated else "Draft updated",
+            correlation_id=content_id,
             details={"old_version": current["version"], "new_version": new_version, "manifest_digest": new_digest},
         )
-    return _serialize_content(updated)
+        usernames = _username_lookup(conn, [updated["author_id"]])
+    return _serialize_content(updated, usernames)
 
 
 @router.post("/content/{content_id}/validate")
@@ -689,10 +795,13 @@ def validate_content(
             category="publication",
             action="CONTENT_VALIDATED",
             actor_id=user["user_id"],
+            requested_by=current["author_id"],
+            executed_by=user["user_id"],
             target=f"content:{content_id}",
             policy_outcome="allowed" if result["passed"] else "denied",
-            final_state=current["status"],
+            final_state=v_status,
             reason="Validation passed" if result["passed"] else "Validation failed (DSP 02)",
+            correlation_id=content_id,
             details={"passed": result["passed"], "checks": result["checks"]},
         )
     return result
@@ -728,9 +837,12 @@ def submit_approval(
                 category="security",
                 action="APPROVAL_SUBMIT",
                 actor_id=user["user_id"],
+                requested_by=user["user_id"],
+                executed_by=user["user_id"],
                 target=f"content:{content_id}",
                 final_state=current["status"],
                 reason="Only content author or ADMIN may submit for approval",
+                correlation_id=content_id,
             )
             raise HTTPException(status_code=403, detail="Chỉ tác giả tạo nội dung hoặc ADMIN mới được gửi duyệt")
 
@@ -760,9 +872,12 @@ def submit_approval(
                 category="approval",
                 action="APPROVAL_SUBMIT_BLOCKED",
                 actor_id=user["user_id"],
+                requested_by=current["author_id"],
+                executed_by=user["user_id"],
                 target=f"content:{content_id}",
                 final_state="draft",
                 reason=f"Content validation failed: {failed_names}",
+                correlation_id=content_id,
                 details={"checks": validation["checks"]},
             )
             raise HTTPException(
@@ -806,13 +921,16 @@ def submit_approval(
             action="APPROVAL_SUBMITTED",
             actor_id=user["user_id"],
             requested_by=current["author_id"],
+            executed_by=user["user_id"],
             target=f"content:{content_id}",
             policy_outcome="allowed",
             final_state="review",
             reason=note,
+            correlation_id=content_id,
             details={"approval_id": str(approval_id), "version": current["version"]},
         )
-    return _serialize_approval(approval, content_status="review")
+        usernames = _username_lookup(conn, [approval["author_id"]])
+    return _serialize_approval(approval, content_status="review", usernames=usernames)
 
 
 @router.get("/approvals")
@@ -822,6 +940,7 @@ def list_approvals(
     status: str | None = Query(default=None),
     user: dict = Depends(current_user),
 ):
+    normalized_status = _normalize_filter(status)
     run_sync_expired_contents()
     with connection(dicts=True) as conn:
         require_scoped_roles(
@@ -836,12 +955,13 @@ def list_approvals(
         )
         params: list[Any] = [tenant_id, site_id]
         where = "WHERE a.tenant_id = %s AND a.site_id = %s"
-        if status:
+        if normalized_status:
             where += " AND a.status = %s"
-            params.append(status)
+            params.append(normalized_status)
         rows = conn.execute(
             f"""
-            SELECT a.*, c.status AS content_status
+            SELECT a.*, c.status AS content_status, c.title AS content_title,
+                   c.media_uri, c.media_type, c.target_ids, c.start_at, c.end_at, c.time_zone
             FROM lighting.led_approvals a
             JOIN lighting.led_contents c USING (content_id)
             {where}
@@ -850,7 +970,11 @@ def list_approvals(
             """,
             params,
         ).fetchall()
-    return {"items": [_serialize_approval(r, content_status=r["content_status"]) for r in rows]}
+        usernames = _username_lookup(
+            conn,
+            [uid for r in rows for uid in (r["author_id"], r["approver_id"])],
+        )
+    return {"items": [_serialize_approval(r, content_status=r["content_status"], usernames=usernames) for r in rows]}
 
 
 @router.get("/approvals/{approval_id}")
@@ -874,7 +998,8 @@ def get_approval(
         )
         row = conn.execute(
             """
-            SELECT a.*, c.status AS content_status
+            SELECT a.*, c.status AS content_status, c.title AS content_title,
+                   c.media_uri, c.media_type, c.target_ids, c.start_at, c.end_at, c.time_zone
             FROM lighting.led_approvals a
             JOIN lighting.led_contents c USING (content_id)
             WHERE a.approval_id = %s AND a.tenant_id = %s AND a.site_id = %s
@@ -883,7 +1008,8 @@ def get_approval(
         ).fetchone()
         if row is None:
             raise HTTPException(status_code=404, detail="Không tìm thấy yêu cầu phê duyệt trong phạm vi được phép")
-    return _serialize_approval(row, content_status=row["content_status"])
+        usernames = _username_lookup(conn, [row["author_id"], row["approver_id"]])
+    return _serialize_approval(row, content_status=row["content_status"], usernames=usernames)
 
 
 @router.post("/approvals/{approval_id}/decision")
@@ -928,9 +1054,11 @@ def decide_approval(
                 action="SELF_APPROVAL_PROHIBITED",
                 actor_id=user["user_id"],
                 requested_by=content["author_id"],
+                executed_by=user["user_id"],
                 target=f"content:{content['content_id']}",
                 final_state=content["status"],
                 reason="DSP 03 prohibits an author from approving or deciding their own LED content",
+                correlation_id=content["content_id"],
                 details={"approval_id": str(approval_id)},
             )
             raise HTTPException(
@@ -1017,31 +1145,42 @@ def decide_approval(
             action=audit_action,
             actor_id=approver_uuid,
             requested_by=content["author_id"],
-            approved_by=approver_uuid,
+            approved_by=approver_uuid if body.decision == "approve" else None,
+            executed_by=approver_uuid,
             target=f"content:{content['content_id']}",
             policy_outcome="allowed",
             final_state=new_content_status,
             reason=body.comment,
+            correlation_id=content["content_id"],
             details={
                 "approval_id": str(approval_id),
                 "decision": body.decision,
+                "decided_by": str(approver_uuid),
                 "version": content["version"],
                 "manifest_digest": content["manifest_digest"],
             },
         )
-    return _serialize_approval(decided, content_status=new_content_status)
+        usernames = _username_lookup(conn, [decided["author_id"], decided["approver_id"]])
+    return _serialize_approval(decided, content_status=new_content_status, usernames=usernames)
 
 
 @router.post("/content/{content_id}/publish", status_code=202)
 def publish_content(
     content_id: UUID,
-    body: PublishRequest,
+    body: PublishRequest | None = None,
     tenant_id: UUID = Header(..., alias="X-Tenant-Id"),
     site_id: UUID = Header(..., alias="X-Site-Id"),
     idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
     user: dict = Depends(current_user),
 ):
-    idem_key = (idempotency_key or body.idempotencyKey or "").strip() or None
+    body = body or PublishRequest()
+    if idempotency_key is not None:
+        cleaned_header_key = idempotency_key.strip()
+        if not cleaned_header_key or len(cleaned_header_key) > 128:
+            raise HTTPException(status_code=422, detail="Idempotency-Key không hợp lệ (1-128 ký tự)")
+    else:
+        cleaned_header_key = None
+    idem_key = cleaned_header_key or body.idempotencyKey
     now = datetime.now(timezone.utc)
     run_sync_expired_contents()
 
@@ -1082,11 +1221,39 @@ def publish_content(
         content = _load_content_in_scope(conn, content_id, tenant_id, site_id)
 
         if content["status"] == "expired":
+            record_denied_audit(
+                tenant_id=tenant_id,
+                site_id=site_id,
+                category="publication",
+                action="CONTENT_PUBLISH_BLOCKED",
+                actor_id=user["user_id"],
+                requested_by=content["author_id"],
+                approved_by=content["approved_by"],
+                executed_by=user["user_id"],
+                target=f"content:{content_id}",
+                final_state="expired",
+                reason="CONTENT_EXPIRED: Cannot reactivate expired LED content (Annex C)",
+                correlation_id=content_id,
+            )
             raise HTTPException(
                 status_code=409,
                 detail="CONTENT_EXPIRED: Nội dung đã hết hạn và không được phép kích hoạt lại (Annex C)",
             )
         if content["status"] != "approved":
+            record_denied_audit(
+                tenant_id=tenant_id,
+                site_id=site_id,
+                category="publication",
+                action="CONTENT_PUBLISH_BLOCKED",
+                actor_id=user["user_id"],
+                requested_by=content["author_id"],
+                approved_by=content["approved_by"],
+                executed_by=user["user_id"],
+                target=f"content:{content_id}",
+                final_state=content["status"],
+                reason=f"Cannot publish content in status '{content['status']}'; approved required (DSP 03)",
+                correlation_id=content_id,
+            )
             raise HTTPException(
                 status_code=409,
                 detail=f"Chỉ nội dung đã ở trạng thái 'approved' mới được lên lịch phát (hiện tại: '{content['status']}')",
@@ -1101,6 +1268,19 @@ def publish_content(
             (content["active_approval_id"], content_id),
         ).fetchone()
         if approval is None or str(approval["approver_id"]) == str(content["author_id"]):
+            record_denied_audit(
+                tenant_id=tenant_id,
+                site_id=site_id,
+                category="publication",
+                action="CONTENT_PUBLISH_BLOCKED",
+                actor_id=user["user_id"],
+                requested_by=content["author_id"],
+                executed_by=user["user_id"],
+                target=f"content:{content_id}",
+                final_state=content["status"],
+                reason="APPROVAL_INVALIDATED: Missing distinct valid approval record (DSP 03)",
+                correlation_id=content_id,
+            )
             raise HTTPException(
                 status_code=409,
                 detail="APPROVAL_INVALIDATED: Thiếu bản ghi phê duyệt độc lập hợp lệ (DSP 03)",
@@ -1121,6 +1301,20 @@ def publish_content(
             or recomputed_digest != approval["manifest_digest"]
             or approval["content_version"] != content["version"]
         ):
+            record_denied_audit(
+                tenant_id=tenant_id,
+                site_id=site_id,
+                category="publication",
+                action="CONTENT_PUBLISH_BLOCKED",
+                actor_id=user["user_id"],
+                requested_by=content["author_id"],
+                approved_by=approval["approver_id"],
+                executed_by=user["user_id"],
+                target=f"content:{content_id}",
+                final_state=content["status"],
+                reason="APPROVAL_INVALIDATED: Content digest drifted after approval (PUB 01)",
+                correlation_id=content_id,
+            )
             raise HTTPException(
                 status_code=409,
                 detail="APPROVAL_INVALIDATED: Gói nội dung đã bị thay đổi sau khi phê duyệt (PUB 01)",
@@ -1290,10 +1484,12 @@ def publish_content(
             policy_outcome="allowed",
             final_state="scheduled",
             reason=body.note or f"Published manifest {manifest_id} ({body.scheduleMode})",
+            correlation_id=publication_id,
             details={
                 "publication_id": str(publication_id),
                 "manifest_id": str(manifest_id),
                 "approval_id": str(approval["approval_id"]),
+                "schedule_mode": body.scheduleMode,
                 "targets": target_strs,
             },
         )
@@ -1323,6 +1519,20 @@ def revoke_content(
         )
         content = _load_content_in_scope(conn, content_id, tenant_id, site_id)
         if content["status"] not in ("approved", "scheduled", "active"):
+            record_denied_audit(
+                tenant_id=tenant_id,
+                site_id=site_id,
+                category="publication",
+                action="CONTENT_REVOKE_BLOCKED",
+                actor_id=user["user_id"],
+                requested_by=content["author_id"],
+                approved_by=content["approved_by"],
+                executed_by=user["user_id"],
+                target=f"content:{content_id}",
+                final_state=content["status"],
+                reason=f"Cannot revoke content in status '{content['status']}'",
+                correlation_id=content_id,
+            )
             raise HTTPException(
                 status_code=409,
                 detail=f"Chỉ có thể thu hồi nội dung ở trạng thái approved/scheduled/active (hiện tại: '{content['status']}')",
@@ -1338,7 +1548,7 @@ def revoke_content(
             """,
             (new_rev, content_id),
         )
-        pub = conn.execute(
+        pubs = conn.execute(
             """
             UPDATE lighting.led_publications
             SET status = 'revoked', revoke_reason = %s, revoked_by = %s,
@@ -1347,7 +1557,8 @@ def revoke_content(
             RETURNING *
             """,
             (body.reason, actor_uuid, content_id),
-        ).fetchone()
+        ).fetchall()
+        primary_pub = pubs[0] if pubs else None
 
         target_rows = []
         target_strs = [str(t) for t in content["target_ids"]]
@@ -1359,7 +1570,7 @@ def revoke_content(
                 "action": "REVOKE_MANIFEST",
                 "priority": "approved_override",
                 "content_id": str(content_id),
-                "manifest_id": str(pub["manifest_id"]) if pub else None,
+                "manifest_id": str(primary_pub["manifest_id"]) if primary_pub else None,
                 "revocation_version": new_rev,
                 "fallback_policy": content["fallback_policy_id"],
                 "reason": body.reason,
@@ -1375,10 +1586,10 @@ def revoke_content(
                 """,
                 (
                     cmd_id, tenant_id, site_id, target_uuid, actor_uuid,
-                    pub["publication_id"] if pub else content_id, Jsonb(mqtt_payload),
+                    primary_pub["publication_id"] if primary_pub else content_id, Jsonb(mqtt_payload),
                 ),
             )
-            if pub:
+            for pub_row in pubs:
                 t_row = conn.execute(
                     """
                     UPDATE lighting.led_publication_targets
@@ -1387,9 +1598,9 @@ def revoke_content(
                     WHERE publication_id = %s AND asset_id = %s
                     RETURNING *
                     """,
-                    (cmd_id, f"Revoked: {body.reason}", pub["publication_id"], target_uuid),
+                    (cmd_id, f"Revoked: {body.reason}", pub_row["publication_id"], target_uuid),
                 ).fetchone()
-                if t_row:
+                if t_row and pub_row["publication_id"] == primary_pub["publication_id"]:
                     target_rows.append(t_row)
 
         record_audit_event(
@@ -1406,17 +1617,27 @@ def revoke_content(
             policy_outcome="allowed",
             final_state="revoked",
             reason=body.reason,
-            details={"revocation_version": new_rev, "targets": target_strs},
+            correlation_id=primary_pub["publication_id"] if primary_pub else content_id,
+            details={
+                "revocation_version": new_rev,
+                "revoked_publications": len(pubs),
+                "publication_id": str(primary_pub["publication_id"]) if primary_pub else None,
+                "targets": target_strs,
+            },
         )
 
-    if pub:
-        return _serialize_publication(pub, target_rows, content_status="revoked")
+    if primary_pub:
+        result = _serialize_publication(primary_pub, target_rows, content_status="revoked")
+        result["revocationVersion"] = new_rev
+        result["revokedPublicationCount"] = len(pubs)
+        return result
     return {
-        "publicationId": str(uuid4()),
+        "publicationId": str(content_id),
         "contentId": str(content_id),
         "status": "revoked",
         "contentStatus": "revoked",
         "revocationVersion": new_rev,
+        "revokedPublicationCount": 0,
         "requestedAt": now.isoformat(),
         "completedAt": now.isoformat(),
         "perTargetResults": [

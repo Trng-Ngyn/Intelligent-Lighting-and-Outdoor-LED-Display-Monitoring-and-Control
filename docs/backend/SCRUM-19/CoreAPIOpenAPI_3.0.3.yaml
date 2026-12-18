@@ -357,6 +357,73 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
 
+  /api/v1/analytics/telemetry/operations-series:
+    get:
+      tags: [Analytics]
+      operationId: getOperationsSeries
+      summary: Chuỗi thời gian công suất (kW) và điện năng (kWh) theo bucket cho Web Operations Console
+      parameters:
+        - name: tenant_id
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+        - name: site_id
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+        - name: asset_id
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+        - name: start_time
+          in: query
+          required: true
+          schema:
+            type: string
+            format: date-time
+        - name: end_time
+          in: query
+          required: true
+          schema:
+            type: string
+            format: date-time
+        - name: bucket_s
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 60
+            maximum: 3600
+            default: 300
+      responses:
+        '200':
+          description: Chuỗi thời gian theo bucket
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        bucket: {type: string, format: date-time}
+                        power_kw: {type: number, nullable: true}
+                        energy_kwh: {type: number, nullable: true}
+                        power_assets: {type: integer}
+                        energy_assets: {type: integer}
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+
   /api/v1/content:
     post:
       tags: [LED Content]
@@ -984,7 +1051,7 @@ paths:
     get:
       tags: [Audit]
       operationId: listAuditEvents
-      summary: Tra cứu nhật ký kiểm toán
+      summary: Tra cứu nhật ký kiểm toán append-only (SEC 04)
       parameters:
         - $ref: '#/components/parameters/TenantId'
         - name: siteId
@@ -992,10 +1059,34 @@ paths:
           schema:
             type: string
             format: uuid
+        - name: category
+          in: query
+          schema:
+            type: string
+            enum: [control, publication, approval, security, emergency, admin]
         - name: action
           in: query
           schema:
             type: string
+        - name: target
+          in: query
+          schema:
+            type: string
+        - name: actorId
+          in: query
+          schema:
+            type: string
+            format: uuid
+        - name: policyOutcome
+          in: query
+          schema:
+            type: string
+            enum: [allowed, denied]
+        - name: correlationId
+          in: query
+          schema:
+            type: string
+            format: uuid
         - name: from
           in: query
           schema:
@@ -1006,6 +1097,13 @@ paths:
           schema:
             type: string
             format: date-time
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 500
+            default: 100
       responses:
         '200':
           description: Danh sách audit event
@@ -1227,6 +1325,16 @@ components:
           items:
             type: string
             format: uuid
+        scopes:
+          type: array
+          items:
+            type: object
+            properties:
+              tenant_id: {type: string, format: uuid}
+              site_id: {type: string, format: uuid}
+              roles:
+                type: array
+                items: {type: string}
         roles:
           type: array
           items:
@@ -1745,6 +1853,25 @@ components:
         authorId:
           type: string
           format: uuid
+        authorUsername:
+          type: string
+          nullable: true
+        approvedBy:
+          type: string
+          format: uuid
+          nullable: true
+        approvedByUsername:
+          type: string
+          nullable: true
+        activeApprovalId:
+          type: string
+          format: uuid
+          nullable: true
+        pendingApprovalId:
+          type: string
+          format: uuid
+          nullable: true
+          description: Chỉ có giá trị khi status == review (tiện cho FE hiển thị nút Duyệt/Từ chối ngay trên danh sách)
         contentHash:
           type: string
         targetIds:
@@ -1814,23 +1941,57 @@ components:
           format: uuid
         contentVersion:
           type: integer
+        contentStatus:
+          $ref: '#/components/schemas/ContentStatus'
+        contentTitle:
+          type: string
+        mediaUri:
+          type: string
+          format: uri
+        mediaType:
+          type: string
+        targetIds:
+          type: array
+          items:
+            type: string
+            format: uuid
+        startAt:
+          type: string
+          format: date-time
+        endAt:
+          type: string
+          format: date-time
+        timeZone:
+          type: string
         authorId:
           type: string
           format: uuid
+        authorUsername:
+          type: string
+          nullable: true
         approverId:
           type: string
           format: uuid
+          nullable: true
+        approverUsername:
+          type: string
+          nullable: true
         status:
           type: string
           enum: [pending, approved, rejected, invalidated]
         note:
           type: string
+          nullable: true
+        comment:
+          type: string
+          nullable: true
         createdAt:
           type: string
           format: date-time
         decidedAt:
           type: string
           format: date-time
+          nullable: true
     ApprovalDecision:
       type: object
       required: [decision]
@@ -1963,6 +2124,7 @@ components:
         status: {type: string, enum: [active, expired, cancelled, superseded]}
         activatedAt: {type: string, format: date-time}
         expiresAt: {type: string, format: date-time}
+        serverTime: {type: string, format: date-time}
         endedAt: {type: string, format: date-time, nullable: true}
         endReason: {type: string, nullable: true}
         targets:
@@ -2019,14 +2181,43 @@ components:
             format: uuid
     AuditEvent:
       type: object
-      required: [eventId, actorId, action, target, timestamp, policyOutcome]
+      required: [eventId, actorId, action, target, timestamp, policyOutcome, eventHash]
       properties:
+        seq:
+          type: integer
         eventId:
           type: string
           format: uuid
+        category:
+          type: string
+          enum: [control, publication, approval, security, emergency, admin]
         actorId:
           type: string
           format: uuid
+        actorUsername:
+          type: string
+          nullable: true
+        requestedBy:
+          type: string
+          format: uuid
+          nullable: true
+        requestedByUsername:
+          type: string
+          nullable: true
+        approvedBy:
+          type: string
+          format: uuid
+          nullable: true
+        approvedByUsername:
+          type: string
+          nullable: true
+        executedBy:
+          type: string
+          format: uuid
+          nullable: true
+        executedByUsername:
+          type: string
+          nullable: true
         action:
           type: string
         target:
@@ -2037,6 +2228,7 @@ components:
         siteId:
           type: string
           format: uuid
+          nullable: true
         timestamp:
           type: string
           format: date-time
@@ -2045,11 +2237,20 @@ components:
           enum: [allowed, denied]
         finalState:
           type: string
+          nullable: true
         reason:
           type: string
+          nullable: true
         correlationId:
           type: string
           format: uuid
+        details:
+          type: object
+          additionalProperties: true
+        prevHash:
+          type: string
+        eventHash:
+          type: string
     Error:
       type: object
       required: [code, message]

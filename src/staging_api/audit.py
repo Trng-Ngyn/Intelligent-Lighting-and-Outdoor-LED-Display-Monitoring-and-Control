@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import json
+import logging
 from datetime import datetime, timezone
 from typing import Any
 from uuid import UUID, uuid4
@@ -10,6 +12,21 @@ from fastapi import HTTPException
 
 from .db import Jsonb, connection
 from .security_utils import GENESIS_AUDIT_HASH, canonical_json, sha256_hex
+
+LOG = logging.getLogger(__name__)
+
+
+def _utc_iso(dt: datetime) -> str:
+    if dt.tzinfo is None:
+        return dt.replace(tzinfo=timezone.utc).isoformat()
+    return dt.astimezone(timezone.utc).isoformat()
+
+
+def _normalize_details(details: dict[str, Any] | None) -> dict[str, Any]:
+    if not details:
+        return {}
+    normalized = json.loads(canonical_json(details))
+    return normalized if isinstance(normalized, dict) else {"value": normalized}
 
 
 def _compute_audit_hash(prev_hash: str, record: dict[str, Any]) -> str:
@@ -45,7 +62,7 @@ def record_audit_event(
     app_uuid = UUID(str(approved_by)) if approved_by is not None else None
     exe_uuid = UUID(str(executed_by)) if executed_by is not None else None
     now = datetime.now(timezone.utc)
-    payload_details = details or {}
+    payload_details = _normalize_details(details)
 
     # Serialize chain appends so prev_hash forms an unbroken linear chain.
     conn.execute("SELECT pg_advisory_xact_lock(260077)")
@@ -92,7 +109,11 @@ def record_audit_event(
     )
     return {
         "eventId": str(event_id),
+        "category": category,
         "actorId": str(actor_uuid),
+        "requestedBy": str(req_uuid) if req_uuid else None,
+        "approvedBy": str(app_uuid) if app_uuid else None,
+        "executedBy": str(exe_uuid) if exe_uuid else None,
         "action": action,
         "target": target,
         "tenantId": str(tenant_uuid),
@@ -102,6 +123,8 @@ def record_audit_event(
         "finalState": final_state,
         "reason": reason,
         "correlationId": str(corr_id),
+        "details": payload_details,
+        "prevHash": prev_hash,
         "eventHash": event_hash,
     }
 
@@ -110,6 +133,49 @@ def record_denied_audit(**kwargs: Any) -> None:
     """Persist a DENIED audit event on a standalone connection so rollbacks never erase security denials."""
     with connection(dicts=True) as audit_conn, audit_conn.transaction():
         record_audit_event(audit_conn, policy_outcome="denied", **kwargs)
+
+
+def record_user_security_audit(
+    *,
+    user_id: UUID | str,
+    action: str,
+    policy_outcome: str,
+    final_state: str,
+    reason: str | None = None,
+    details: dict[str, Any] | None = None,
+) -> None:
+    """Best-effort SEC 04 audit logger for auth/MFA endpoints without breaking standalone auth tests."""
+    try:
+        uid = UUID(str(user_id))
+        with connection(dicts=True) as audit_conn, audit_conn.transaction():
+            scope_row = audit_conn.execute(
+                """
+                SELECT tenant_id, site_id FROM lighting.users_roles
+                WHERE user_id = %s
+                ORDER BY tenant_id, site_id
+                LIMIT 1
+                """,
+                (uid,),
+            ).fetchone()
+            if scope_row is None:
+                return
+            record_audit_event(
+                audit_conn,
+                tenant_id=scope_row["tenant_id"],
+                site_id=scope_row["site_id"],
+                category="security",
+                action=action,
+                actor_id=uid,
+                requested_by=uid,
+                executed_by=uid,
+                target=f"user:{uid}",
+                policy_outcome=policy_outcome,
+                final_state=final_state,
+                reason=reason,
+                details=details,
+            )
+    except Exception:
+        LOG.debug("Skipped optional auth security audit for action=%s", action, exc_info=True)
 
 
 def verify_audit_chain(conn, tenant_id: UUID | None = None) -> dict[str, Any]:
@@ -130,7 +196,9 @@ def verify_audit_chain(conn, tenant_id: UUID | None = None) -> dict[str, Any]:
             return {
                 "valid": False,
                 "checked_events": checked,
+                "total_chain_events": len(rows),
                 "tampered_event_id": str(row["event_id"]),
+                "tampered_seq": row["seq"],
                 "reason": "Broken prev_hash chain link",
             }
         canonical_record = {
@@ -148,19 +216,21 @@ def verify_audit_chain(conn, tenant_id: UUID | None = None) -> dict[str, Any]:
             "final_state": row["final_state"],
             "reason": row["reason"],
             "correlation_id": str(row["correlation_id"]),
-            "details": row["details"] or {},
-            "created_at": row["created_at"].astimezone(timezone.utc).isoformat(),
+            "details": _normalize_details(row["details"]),
+            "created_at": _utc_iso(row["created_at"]),
         }
         recomputed = _compute_audit_hash(expected_prev, canonical_record)
         if recomputed != row["event_hash"]:
             return {
                 "valid": False,
                 "checked_events": checked,
+                "total_chain_events": len(rows),
                 "tampered_event_id": str(row["event_id"]),
+                "tampered_seq": row["seq"],
                 "reason": "Event payload hash mismatch",
             }
         expected_prev = row["event_hash"]
-        if tenant_id is None or row["tenant_id"] == tenant_id:
+        if tenant_id is None or str(row["tenant_id"]) == str(tenant_id):
             checked += 1
     return {
         "valid": True,
@@ -217,6 +287,8 @@ def require_scoped_roles(
             category=category,
             action=action,
             actor_id=user["user_id"],
+            requested_by=user["user_id"],
+            executed_by=user["user_id"],
             target=target,
             final_state="denied",
             reason="Outside authorized tenant/site scope",
@@ -235,6 +307,8 @@ def require_scoped_roles(
             category=category,
             action=action,
             actor_id=user["user_id"],
+            requested_by=user["user_id"],
+            executed_by=user["user_id"],
             target=target,
             final_state="denied",
             reason=f"Missing required role; required one of {sorted(permitted)}, had {sorted(scoped_roles)}",

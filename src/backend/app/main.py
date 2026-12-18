@@ -2,7 +2,6 @@ import sys
 from pathlib import Path
 
 from fastapi import FastAPI
-from fastapi.middleware.cors import CORSMiddleware
 
 SRC_ROOT = Path(__file__).resolve().parents[2]
 if str(SRC_ROOT) not in sys.path:
@@ -11,6 +10,7 @@ if str(SRC_ROOT) not in sys.path:
 from app.routers import analytics, assets, auth, controls
 import core_api
 from staging_api import admin_audit, emergency, led_workflow
+from staging_api.http_runtime import install_runtime_middleware
 
 app = FastAPI(
     title="Intelligent Lighting & Outdoor LED Core API",
@@ -22,14 +22,7 @@ app = FastAPI(
     openapi_url="/openapi.json",
     docs_url="/docs",
 )
-
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["http://localhost:3000", "http://localhost:5173"],
-    allow_credentials=True,
-    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
-    allow_headers=["Authorization", "Content-Type", "Idempotency-Key", "X-Tenant-Id", "X-Site-Id", "X-MFA-Code"],
-)
+install_runtime_middleware(app)
 
 
 @app.on_event("startup")
