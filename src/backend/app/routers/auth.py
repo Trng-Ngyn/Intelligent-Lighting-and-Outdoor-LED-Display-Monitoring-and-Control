@@ -7,7 +7,7 @@ from pathlib import Path
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from jose import JWTError, jwt
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 SRC_ROOT = Path(__file__).resolve().parents[3]
 if str(SRC_ROOT) not in sys.path:
@@ -21,10 +21,12 @@ from app.db import (
     get_user_by_id,
     get_user_by_username,
     get_user_roles,
+    get_user_scopes,
     revoke_auth_session,
     rotate_auth_session,
     upsert_user_mfa,
 )
+from staging_api.audit import record_user_security_audit
 from staging_api.security_utils import (
     bootstrap_mfa_secret,
     build_otpauth_uri,
@@ -43,6 +45,19 @@ class LoginRequest(BaseModel):
     password: str = Field(min_length=1)
     mfa_code: str | None = None
 
+    @field_validator("username", mode="before")
+    @classmethod
+    def _clean_username(cls, value):
+        return value.strip() if isinstance(value, str) else value
+
+    @field_validator("mfa_code", mode="before")
+    @classmethod
+    def _clean_login_mfa(cls, value):
+        if isinstance(value, str):
+            cleaned = value.strip().replace(" ", "")
+            return cleaned if cleaned else None
+        return value
+
 
 class RefreshRequest(BaseModel):
     refresh_token: str
@@ -50,6 +65,11 @@ class RefreshRequest(BaseModel):
 
 class MfaVerifyRequest(BaseModel):
     mfa_code: str = Field(min_length=6, max_length=12)
+
+    @field_validator("mfa_code", mode="before")
+    @classmethod
+    def _clean_verify_mfa(cls, value):
+        return value.strip().replace(" ", "") if isinstance(value, str) else value
 
 
 def _token_hash(token: str) -> str:
@@ -196,6 +216,9 @@ def refresh_token(body: RefreshRequest):
             status_code=401,
             detail="Thông tin vai trò không hợp lệ",
         )
+    db_roles = [r for r in get_user_roles(payload["sub"]) if r in ALLOWED_ROLES]
+    if db_roles:
+        roles = db_roles
 
     access_expires = timedelta(minutes=settings.access_token_minutes)
     refresh_expires = timedelta(days=settings.refresh_token_days)
@@ -271,6 +294,9 @@ def logout(body: RefreshRequest):
 @router.get("/me")
 def me(user: dict = Depends(current_user)):
     db_user = get_user_by_id(user["user_id"])
+    scopes = get_user_scopes(user["user_id"])
+    primary_tenant = scopes[0]["tenant_id"] if scopes else None
+    site_ids = sorted({s["site_id"] for s in scopes})
     has_bootstrap_mfa = (
         user["user_id"] == settings.dev_user_id and bool(bootstrap_mfa_secret())
     )
@@ -278,6 +304,9 @@ def me(user: dict = Depends(current_user)):
         "user_id": user["user_id"],
         "username": db_user["username"] if db_user else settings.dev_username,
         "display_name": db_user["display_name"] if db_user else settings.dev_username,
+        "tenant_id": primary_tenant,
+        "site_ids": site_ids,
+        "scopes": scopes,
         "roles": user["roles"],
         "permissions": permissions_for_roles(user["roles"]),
         "mfa_enabled": bool((db_user and db_user.get("mfa_enabled")) or has_bootstrap_mfa),
@@ -294,6 +323,14 @@ def enroll_mfa(user: dict = Depends(current_user)):
     pwd_hash = db_user["password_hash"] if db_user else hash_password(settings.dev_password)
     secret_b32 = generate_totp_secret()
     upsert_user_mfa(user["user_id"], username, display_name, pwd_hash, secret_b32, False)
+    record_user_security_audit(
+        user_id=user["user_id"],
+        action="MFA_ENROLLED",
+        policy_outcome="allowed",
+        final_state="mfa_pending",
+        reason="Provisioned new RFC 6238 TOTP MFA secret awaiting verification",
+        details={"username": username},
+    )
     return {
         "user_id": user["user_id"],
         "mfa_secret": secret_b32,
@@ -313,9 +350,24 @@ def verify_and_enable_mfa(body: MfaVerifyRequest, user: dict = Depends(current_u
     if not secret_b32:
         raise HTTPException(status_code=400, detail="Tài khoản chưa đăng ký secret MFA; hãy gọi /mfa/enroll trước")
     if not verify_totp(secret_b32, body.mfa_code):
+        record_user_security_audit(
+            user_id=user["user_id"],
+            action="MFA_VERIFY_FAILED",
+            policy_outcome="denied",
+            final_state="denied",
+            reason="Invalid or expired TOTP code during MFA verification",
+        )
         raise HTTPException(status_code=401, detail="Mã TOTP không hợp lệ hoặc đã hết hạn")
     username = db_user["username"] if db_user else settings.dev_username
     display_name = db_user["display_name"] if db_user else settings.dev_username
     pwd_hash = db_user["password_hash"] if db_user else hash_password(settings.dev_password)
     upsert_user_mfa(user["user_id"], username, display_name, pwd_hash, secret_b32, True)
+    record_user_security_audit(
+        user_id=user["user_id"],
+        action="MFA_VERIFIED",
+        policy_outcome="allowed",
+        final_state="mfa_enabled",
+        reason="Verified live TOTP code and enabled 2FA on account",
+        details={"username": username},
+    )
     return {"user_id": user["user_id"], "mfa_enabled": True, "verified": True}

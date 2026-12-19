@@ -12,11 +12,13 @@ from datetime import datetime, timedelta, timezone
 from uuid import UUID, uuid4
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Query
-from fastapi.responses import Response
+from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, Field
 from sqlalchemy.engine import URL
 
+from .audit import record_audit_event
 from .db import Jsonb, connection, scope_clause, secret
+from .http_runtime import install_runtime_middleware
 
 
 def configure_auth():
@@ -59,6 +61,7 @@ app = FastAPI(
     ),
     lifespan=lifespan,
 )
+install_runtime_middleware(app)
 app.include_router(auth.router, prefix="/api/v1/auth", tags=["Authentication"])
 app.include_router(controls_api.router, prefix="/api/v1", tags=["Assets & Lighting Controls"])
 app.include_router(led_workflow.router, prefix="/api/v1", tags=["LED Content & Approval Workflow"])
@@ -68,8 +71,14 @@ app.include_router(admin_audit.router, prefix="/api/v1", tags=["Administration &
 
 @app.get("/health")
 def health():
-    with connection() as conn:
-        conn.execute("SELECT 1")
+    try:
+        with connection() as conn:
+            conn.execute("SELECT 1")
+    except Exception:
+        return JSONResponse(
+            status_code=503,
+            content={"database": "error", "mqtt": dispatcher.connected.is_set()},
+        )
     return {"database": "ok", "mqtt": dispatcher.connected.is_set()}
 
 
@@ -106,14 +115,21 @@ def metrics():
 
 
 def metric(details, name):
-    entry = (details or {}).get("metrics", {}).get(name, {})
+    if not isinstance(details, dict):
+        return None
+    metrics = details.get("metrics")
+    if not isinstance(metrics, dict):
+        return None
+    entry = metrics.get(name)
+    if not isinstance(entry, dict):
+        return None
     return entry.get("value") if entry.get("quality") in ("measured", "estimated") else None
 
 
 def asset_status(row, now):
     received = row.get("received_time")
     source = row.get("source_time")
-    stale = max(30, row["heartbeat_s"] * 3)
+    stale = max(30, int(row.get("heartbeat_s") or 30) * 3)
     if received is None or source is None or (now - received).total_seconds() > stale:
         return "offline"
     if (now - source).total_seconds() > stale or (source - now).total_seconds() > 60:
@@ -229,13 +245,16 @@ def dim(body: DimRequest, idempotency_key: str = Header(min_length=8, max_length
             if saved["request_hash"] != digest:
                 raise HTTPException(409, "Idempotency-Key đã dùng với nội dung khác")
             return saved["response"]
+        targets = []
         for asset_id in asset_ids:
             target = authorized_asset(conn, asset_id, user["user_id"])
             if target["kind"] != "lighting":
                 raise HTTPException(422, "Dimming chỉ áp dụng cho cột đèn")
+            targets.append(target)
         batch_id = uuid4()
         command_ids = []
-        for asset_id in asset_ids:
+        for target in targets:
+            asset_id = target["asset_id"]
             cid = uuid4()
             command_ids.append(str(cid))
             conn.execute("""
@@ -244,6 +263,27 @@ def dim(body: DimRequest, idempotency_key: str = Header(min_length=8, max_length
                 SELECT %s,%s,tenant_id,site_id,asset_id,%s,%s,clock_timestamp()+interval '60 seconds'
                 FROM lighting.assets WHERE asset_id=%s AND """ + scope_clause("lighting.assets"),
                 (cid, batch_id, user["user_id"], body.brightness, asset_id, user["user_id"]),
+            )
+            record_audit_event(
+                conn,
+                tenant_id=target["tenant_id"],
+                site_id=target["site_id"],
+                category="control",
+                action="LIGHTING_BATCH_DIM_REQUESTED",
+                actor_id=user["user_id"],
+                requested_by=user["user_id"],
+                executed_by=user["user_id"],
+                target=f"asset:{asset_id}",
+                policy_outcome="allowed",
+                final_state="queued",
+                reason="Batch dimming command queued via console API",
+                correlation_id=cid,
+                details={
+                    "batch_id": str(batch_id),
+                    "command_id": str(cid),
+                    "asset_code": target.get("asset_code"),
+                    "brightness_pct": body.brightness,
+                },
             )
         response = {"batch_id": str(batch_id), "command_ids": command_ids, "state": "queued"}
         conn.execute("INSERT INTO lighting.staging_requests VALUES (%s,%s,%s,%s,DEFAULT)",
@@ -270,17 +310,38 @@ def commands(batch_id: UUID, user=Depends(current_user)):
 
 @app.get("/api/v1/console/ai-alerts")
 @app.get("/api/v1/alerts")
-def ai_alerts(limit: int = Query(50, ge=1, le=200), user=Depends(current_user)):
+def ai_alerts(
+    limit: int = Query(50, ge=1, le=200),
+    tenant_id: UUID | None = Query(default=None),
+    site_id: UUID | None = Query(default=None),
+    x_tenant_id: UUID | None = Header(default=None, alias="X-Tenant-Id"),
+    x_site_id: UUID | None = Header(default=None, alias="X-Site-Id"),
+    user=Depends(current_user),
+):
     """Return recent, tenant/site-scoped AI fault alerts for the Web console."""
+    eff_tenant = tenant_id or x_tenant_id
+    eff_site = site_id or x_site_id
+    clauses = ["e.details->>'taxonomy'='at06-v1'", scope_clause("a")]
+    params = [user["user_id"]]
+    if eff_tenant is not None:
+        clauses.append("e.tenant_id=%s")
+        params.append(eff_tenant)
+    if eff_site is not None:
+        clauses.append("e.site_id=%s")
+        params.append(eff_site)
+    params.append(limit)
     with connection(dicts=True) as conn:
         rows = conn.execute(
-            "SELECT e.alert_id,e.asset_id,a.asset_code,a.kind,e.source_message_id, "
-            "e.fault_code,e.severity,e.message,e.anomaly_score,e.reasons, "
+            "SELECT e.alert_id,e.asset_id,a.device_id,a.asset_code,a.kind,e.source_message_id, "
+            "e.fault_code,e.severity,'open'::text AS status,e.message,e.anomaly_score,e.reasons, "
+            "COALESCE(CASE WHEN (e.details->>'confidence') ~ '^[0-9]+(\\.[0-9]+)?$' "
+            "THEN (e.details->>'confidence')::double precision END, e.anomaly_score) AS confidence, "
+            "COALESCE(e.details->>'model_version', e.details->>'source', 'ai-inference-w6') AS model_version, "
             "e.source_time,e.received_at,COALESCE(e.source_time,e.received_at) AS detected_at, "
             "e.details->>'taxonomy' AS taxonomy,e.details->>'fault_name' AS fault_name "
             "FROM lighting.ai_alerts e JOIN lighting.assets a USING (tenant_id,site_id,asset_id) "
-            "WHERE e.details->>'taxonomy'='at06-v1' AND " + scope_clause("a") +
+            "WHERE " + " AND ".join(clauses) +
             " ORDER BY e.received_at DESC LIMIT %s",
-            (user["user_id"], limit),
+            params,
         ).fetchall()
     return {"items": rows, "count": len(rows)}

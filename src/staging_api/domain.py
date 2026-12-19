@@ -13,7 +13,7 @@ from datetime import datetime, timezone
 from typing import Any, Literal
 from uuid import UUID, uuid4
 
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 from iot_protocol.headers import build_headers
 from iot_protocol.mqtt5 import make_publish_properties
@@ -30,6 +30,7 @@ from .security_utils import validate_iana_timezone
 
 ALLOWED_MEDIA_TYPES = frozenset({
     "video/mp4",
+    "video/hevc",
     "video/webm",
     "image/png",
     "image/jpeg",
@@ -64,6 +65,17 @@ def utc_dt(dt: datetime) -> datetime:
     return dt.astimezone(timezone.utc)
 
 
+def strip_str_before(value: Any) -> Any:
+    return value.strip() if isinstance(value, str) else value
+
+
+def blank_to_none_before(value: Any) -> Any:
+    if isinstance(value, str):
+        cleaned = value.strip()
+        return cleaned if cleaned else None
+    return value
+
+
 class PlaylistItem(BaseModel):
     itemId: str = Field(default_factory=lambda: str(uuid4()), max_length=64)
     title: str = Field(min_length=1, max_length=200)
@@ -77,12 +89,22 @@ class PlaylistItem(BaseModel):
     transition: str = Field(default="cut", max_length=40)
     orderIndex: int = Field(default=0, ge=0)
 
+    @field_validator("itemId", "title", "mediaUri", "mediaType", "transition", mode="before")
+    @classmethod
+    def _strip_required_strings(cls, value: Any) -> Any:
+        return strip_str_before(value)
+
+    @field_validator("sha256", mode="before")
+    @classmethod
+    def _normalize_optional_sha256(cls, value: Any) -> Any:
+        return blank_to_none_before(value)
+
 
 class ContentCreate(BaseModel):
     title: str = Field(min_length=1, max_length=200)
     description: str = Field(default="", max_length=2000)
-    mediaUri: str = Field(min_length=1, max_length=1024)
-    mediaType: str = Field(min_length=1, max_length=80)
+    mediaUri: str | None = Field(default=None, min_length=1, max_length=1024)
+    mediaType: str | None = Field(default=None, min_length=1, max_length=80)
     fileSizeBytes: int = Field(default=1048576, ge=1)
     widthPx: int = Field(default=1920, ge=1)
     heightPx: int = Field(default=1080, ge=1)
@@ -96,6 +118,40 @@ class ContentCreate(BaseModel):
     fallbackPolicyId: str = Field(default="default-safe-fallback", min_length=1, max_length=64)
     contentRightsReference: str | None = Field(default=None, max_length=256)
     malwareScanStatus: Literal["pending", "clean", "infected", "error"] = "pending"
+
+    @field_validator("title", "timeZone", "brightnessPolicyId", "fallbackPolicyId", mode="before")
+    @classmethod
+    def _strip_required(cls, value: Any) -> Any:
+        return strip_str_before(value)
+
+    @field_validator("mediaUri", "mediaType", mode="before")
+    @classmethod
+    def _strip_media_fields(cls, value: Any) -> Any:
+        if isinstance(value, str):
+            return value.strip()
+        return value
+
+    @field_validator("description", mode="before")
+    @classmethod
+    def _normalize_description(cls, value: Any) -> Any:
+        return "" if value is None else value
+
+    @field_validator("contentRightsReference", mode="before")
+    @classmethod
+    def _normalize_rights(cls, value: Any) -> Any:
+        return blank_to_none_before(value)
+
+    @model_validator(mode="after")
+    def _resolve_primary_media(self):
+        if self.mediaUri is None and self.playlistItems:
+            self.mediaUri = self.playlistItems[0].mediaUri
+        if self.mediaType is None and self.playlistItems:
+            self.mediaType = self.playlistItems[0].mediaType
+        if not self.mediaUri or not self.mediaUri.strip():
+            raise ValueError("mediaUri là bắt buộc (hoặc phải có ít nhất 1 mục trong playlistItems)")
+        if not self.mediaType or not self.mediaType.strip():
+            raise ValueError("mediaType là bắt buộc (hoặc phải có ít nhất 1 mục trong playlistItems)")
+        return self
 
 
 class ContentUpdate(BaseModel):
@@ -117,6 +173,20 @@ class ContentUpdate(BaseModel):
     contentRightsReference: str | None = Field(default=None, max_length=256)
     malwareScanStatus: Literal["pending", "clean", "infected", "error"] | None = None
 
+    @field_validator(
+        "title", "mediaUri", "mediaType", "timeZone",
+        "brightnessPolicyId", "fallbackPolicyId",
+        mode="before",
+    )
+    @classmethod
+    def _strip_optional_non_blank(cls, value: Any) -> Any:
+        return strip_str_before(value)
+
+    @field_validator("contentRightsReference", mode="before")
+    @classmethod
+    def _normalize_optional_rights(cls, value: Any) -> Any:
+        return blank_to_none_before(value)
+
 
 class EmergencyBroadcastPayload(BaseModel):
     title: str = Field(min_length=1, max_length=120)
@@ -126,6 +196,16 @@ class EmergencyBroadcastPayload(BaseModel):
     reason: str = Field(min_length=5, max_length=1000)
     targetIds: list[UUID] = Field(min_length=1, max_length=200)
     ttlSeconds: int = Field(ge=5, le=86400)
+
+    @field_validator("severity", mode="before")
+    @classmethod
+    def _normalize_severity(cls, value: Any) -> Any:
+        return value.strip().upper() if isinstance(value, str) else value
+
+    @field_validator("title", "message", "authorityName", "reason", mode="before")
+    @classmethod
+    def _strip_emergency_fields(cls, value: Any) -> Any:
+        return strip_str_before(value)
 
 
 class OpenApiLightingDimRequest(BaseModel):
@@ -137,6 +217,16 @@ class OpenApiLightingDimRequest(BaseModel):
     expires_in_seconds: int = Field(default=60, ge=1, le=3600)
     policy_version: str = Field(default="v1.0", min_length=1, max_length=80)
     reason: str | None = Field(default=None, max_length=512)
+
+    @field_validator("policy_version", mode="before")
+    @classmethod
+    def _strip_policy_version(cls, value: Any) -> Any:
+        return strip_str_before(value)
+
+    @field_validator("reason", mode="before")
+    @classmethod
+    def _normalize_reason(cls, value: Any) -> Any:
+        return blank_to_none_before(value)
 
     @model_validator(mode="after")
     def validate_brightness_and_approval(self):

@@ -20,21 +20,44 @@ router = APIRouter()
 
 
 def _metric(details: dict[str, Any] | None, name: str):
-    entry = (details or {}).get("metrics", {}).get(name, {})
+    if not isinstance(details, dict):
+        return None
+    metrics = details.get("metrics")
+    if not isinstance(metrics, dict):
+        return None
+    entry = metrics.get(name)
+    if not isinstance(entry, dict):
+        return None
     return entry.get("value") if entry.get("quality") in ("measured", "estimated") else None
+
+
+def _first_fault_code(details: dict[str, Any] | None) -> str | None:
+    faults = ("driver_fault_code", "cabinet_fault_code", "module_fault_code", "power_fault_code")
+    for name in faults:
+        val = _metric(details, name)
+        if val not in (None, 0, "", "OK", "NONE"):
+            return str(val)
+    return None
+
+
+def _float_or_none(value: Any) -> float | None:
+    if value is None:
+        return None
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return None
 
 
 def _asset_status(row: dict[str, Any], now: datetime) -> str:
     received = row.get("received_time")
     source = row.get("source_time")
-    stale = max(30, int(row["heartbeat_s"]) * 3)
+    stale = max(30, int(row.get("heartbeat_s") or 30) * 3)
     if received is None or source is None or (now - received).total_seconds() > stale:
         return "offline"
     if (now - source).total_seconds() > stale or (source - now).total_seconds() > 60:
         return "offline"
-    details = row.get("details") or {}
-    faults = ("driver_fault_code", "cabinet_fault_code", "module_fault_code", "power_fault_code")
-    if any(_metric(details, name) not in (None, 0, "", "OK", "NONE") for name in faults):
+    if _first_fault_code(row.get("details")) is not None:
         return "degraded"
     return "online"
 
@@ -46,13 +69,14 @@ def list_assets(
     tenant_id: UUID | None = Query(default=None),
     site_id: UUID | None = Query(default=None),
     kind: Literal["lighting", "led", "gateway"] | None = Query(default=None),
-    status: Literal["online", "offline", "degraded", "unknown"] | None = Query(default=None),
+    status: Literal["online", "offline", "degraded", "fault", "unknown"] | None = Query(default=None),
     page: int = Query(default=1, ge=1),
     pageSize: int = Query(default=100, ge=1, le=200),
     user: dict = Depends(current_user),
 ):
     eff_tenant = x_tenant_id or tenant_id
     eff_site = x_site_id or site_id
+    normalized_status = "degraded" if status == "fault" else status
 
     with connection(dicts=True) as conn:
         if eff_tenant is not None:
@@ -64,6 +88,8 @@ def list_assets(
                     category="security",
                     action="ASSET_LIST",
                     actor_id=user["user_id"],
+                    requested_by=user["user_id"],
+                    executed_by=user["user_id"],
                     target=f"tenant:{eff_tenant}",
                     final_state="denied",
                     reason="Asset list requested outside authorized tenant/site scope",
@@ -116,11 +142,13 @@ def list_assets(
     items = []
     for row in rows:
         st = _asset_status(row, now)
-        if status and st != status:
+        if normalized_status and st != normalized_status:
             continue
         brightness_key = "dimming_pct" if row["kind"] == "lighting" else "brightness_pct"
-        brightness = _metric(row.get("details"), brightness_key)
-        power_w = row["power_w"] if (row.get("metric_quality") or {}).get("power_w") in ("measured", "estimated") else None
+        brightness = _float_or_none(_metric(row.get("details"), brightness_key))
+        fault_code = _first_fault_code(row.get("details"))
+        mq = row.get("metric_quality") if isinstance(row.get("metric_quality"), dict) else {}
+        power_w = _float_or_none(row["power_w"]) if mq.get("power_w") in ("measured", "estimated") else None
         items.append({
             "asset_id": str(row["asset_id"]),
             "asset_code": row["asset_code"],
@@ -133,13 +161,14 @@ def list_assets(
             "location_name": row["location_name"],
             "circuit_id": str(row["circuit_id"]) if row["circuit_id"] else None,
             "circuit_code": row["circuit_code"],
-            "latitude": row["latitude"],
-            "longitude": row["longitude"],
+            "latitude": _float_or_none(row["latitude"]),
+            "longitude": _float_or_none(row["longitude"]),
             "model": row["model"],
             "firmware": row["firmware"],
             "energy_mode": row["energy_mode"],
             "heartbeat_s": row["heartbeat_s"],
             "status": st,
+            "fault_code": fault_code,
             "brightness": brightness,
             "power_w": power_w,
             "last_seen": row["received_time"].isoformat() if row["received_time"] else None,
@@ -165,6 +194,18 @@ def get_asset(
         if x_tenant_id is not None:
             roles = user_roles_in_scope(conn, user["user_id"], x_tenant_id, x_site_id)
             if not roles:
+                record_denied_audit(
+                    tenant_id=x_tenant_id,
+                    site_id=x_site_id,
+                    category="security",
+                    action="ASSET_READ",
+                    actor_id=user["user_id"],
+                    requested_by=user["user_id"],
+                    executed_by=user["user_id"],
+                    target=f"asset:{asset_id}",
+                    final_state="denied",
+                    reason="Asset read requested outside authorized tenant/site scope",
+                )
                 raise HTTPException(status_code=403, detail="Ngoài phạm vi tenant/site được cấp quyền")
         clauses = ["a.asset_id = %s", "a.retired_at IS NULL", scope_clause("a")]
         params: list[Any] = [asset_id, UUID(user["user_id"])]
@@ -270,6 +311,8 @@ def set_lighting_dimming(
                 category="security",
                 action="DIM_COMMAND",
                 actor_id=user["user_id"],
+                requested_by=user["user_id"],
+                executed_by=user["user_id"],
                 target=f"asset:{body.asset_id}",
                 final_state="denied",
                 reason="Asset tenant does not match X-Tenant-Id header",
@@ -282,6 +325,8 @@ def set_lighting_dimming(
                 category="security",
                 action="DIM_COMMAND",
                 actor_id=user["user_id"],
+                requested_by=user["user_id"],
+                executed_by=user["user_id"],
                 target=f"asset:{body.asset_id}",
                 final_state="denied",
                 reason="Asset site does not match X-Site-Id header",
@@ -395,13 +440,42 @@ def get_lighting_command(
     if row is None:
         raise HTTPException(status_code=404, detail="Không tìm thấy lệnh điều khiển trong phạm vi được phép")
     if x_tenant_id is not None and row["tenant_id"] != x_tenant_id:
+        record_denied_audit(
+            tenant_id=x_tenant_id,
+            site_id=x_site_id,
+            category="security",
+            action="COMMAND_READ",
+            actor_id=user["user_id"],
+            requested_by=user["user_id"],
+            executed_by=user["user_id"],
+            target=f"command:{command_id}",
+            final_state="denied",
+            reason="Command tenant does not match X-Tenant-Id header",
+        )
         raise HTTPException(status_code=403, detail="Lệnh không thuộc tenant yêu cầu")
     if x_site_id is not None and row["site_id"] != x_site_id:
+        record_denied_audit(
+            tenant_id=row["tenant_id"],
+            site_id=x_site_id,
+            category="security",
+            action="COMMAND_READ",
+            actor_id=user["user_id"],
+            requested_by=user["user_id"],
+            executed_by=user["user_id"],
+            target=f"command:{command_id}",
+            final_state="denied",
+            reason="Command site does not match X-Site-Id header",
+        )
         raise HTTPException(status_code=403, detail="Lệnh không thuộc site yêu cầu")
 
     raw_state = row["state"]
     openapi_status = "pending" if raw_state in ("queued", "sent") else raw_state
     result_data = row.get("result") or {}
+    if isinstance(result_data, str):
+        try:
+            result_data = json.loads(result_data)
+        except ValueError:
+            result_data = {}
     observed_raw = result_data.get("observed_value") if isinstance(result_data, dict) else None
     if observed_raw is None and raw_state == "verified":
         observed_raw = row["brightness"]
@@ -446,4 +520,90 @@ def get_lighting_command(
         "expires_at": row["expires_at"].isoformat(),
         "updated_at": row["updated_at"].isoformat(),
         "reason": row["reason"],
+    }
+
+
+@router.get("/analytics/telemetry/operations-series")
+def get_operations_series(
+    start_time: datetime = Query(...),
+    end_time: datetime = Query(...),
+    bucket_s: int = Query(default=300, ge=60, le=3600),
+    tenant_id: UUID | None = Query(default=None),
+    site_id: UUID | None = Query(default=None),
+    asset_id: UUID | None = Query(default=None),
+    x_tenant_id: UUID | None = Header(default=None, alias="X-Tenant-Id"),
+    x_site_id: UUID | None = Header(default=None, alias="X-Site-Id"),
+    user: dict = Depends(current_user),
+):
+    """Bucketed power (kW) & energy (kWh) operations time-series for the Web Operations Console."""
+    eff_tenant = tenant_id or x_tenant_id
+    eff_site = site_id or x_site_id
+    if eff_tenant is None or eff_site is None:
+        raise HTTPException(status_code=422, detail="Cần cung cấp tenant_id và site_id (query hoặc header)")
+    if start_time >= end_time:
+        raise HTTPException(status_code=422, detail="start_time phải nhỏ hơn end_time")
+    if (end_time - start_time) > timedelta(days=31):
+        raise HTTPException(status_code=422, detail="Khoảng truy vấn tối đa 31 ngày")
+
+    with connection(dicts=True) as conn:
+        roles = user_roles_in_scope(conn, user["user_id"], eff_tenant, eff_site)
+        if not roles:
+            record_denied_audit(
+                tenant_id=eff_tenant,
+                site_id=eff_site,
+                category="security",
+                action="TELEMETRY_SERIES_READ",
+                actor_id=user["user_id"],
+                requested_by=user["user_id"],
+                executed_by=user["user_id"],
+                target=f"site:{eff_site}",
+                final_state="denied",
+                reason="Operations telemetry series requested outside authorized tenant/site scope",
+            )
+            raise HTTPException(status_code=403, detail="Ngoài phạm vi tenant/site được cấp quyền")
+
+        params: list[Any] = [bucket_s, eff_tenant, eff_site, start_time, end_time]
+        asset_clause = ""
+        if asset_id is not None:
+            asset_clause = "AND t.asset_id = %s"
+            params.append(asset_id)
+
+        rows = conn.execute(
+            f"""
+            WITH per_asset AS (
+                SELECT time_bucket(make_interval(secs => %s), t.source_time) AS bucket,
+                       t.asset_id,
+                       avg(t.power_w) AS avg_power_w,
+                       sum(t.energy_interval_wh) AS sum_energy_wh
+                FROM lighting.telemetry_lighting t
+                JOIN lighting.assets a USING (tenant_id, site_id, asset_id)
+                WHERE t.tenant_id = %s AND t.site_id = %s
+                  AND a.retired_at IS NULL
+                  AND t.source_time BETWEEN %s AND %s
+                  {asset_clause}
+                GROUP BY 1, 2
+            )
+            SELECT bucket,
+                   sum(avg_power_w) / 1000.0 AS power_kw,
+                   sum(sum_energy_wh) / 1000.0 AS energy_kwh,
+                   count(avg_power_w) AS power_assets,
+                   count(sum_energy_wh) AS energy_assets
+            FROM per_asset
+            GROUP BY bucket
+            ORDER BY bucket ASC
+            """,
+            params,
+        ).fetchall()
+
+    return {
+        "items": [
+            {
+                "bucket": r["bucket"].isoformat(),
+                "power_kw": _float_or_none(r["power_kw"]),
+                "energy_kwh": _float_or_none(r["energy_kwh"]),
+                "power_assets": int(r["power_assets"] or 0),
+                "energy_assets": int(r["energy_assets"] or 0),
+            }
+            for r in rows
+        ]
     }

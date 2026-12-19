@@ -23,6 +23,7 @@ from iot_protocol.topics import (
     parse_topic,
 )
 
+from .audit import record_audit_event
 from .db import Jsonb, connection, secret
 from .domain import build_dim_command_packet, build_led_command_packet
 from .emergency import sync_expired_emergencies
@@ -124,7 +125,7 @@ class Dispatcher:
             raw = json.loads(message.payload)
             data = raw.get("data", raw)
             cid = data.get("command_id", raw.get("correlation_id"))
-            with connection(dicts=True) as conn:
+            with connection(dicts=True) as conn, conn.transaction():
                 row = conn.execute(
                     """
                     SELECT c.*,b.field_site,b.device_type,b.device_code,b.command_mode,
@@ -158,14 +159,39 @@ class Dispatcher:
                 state = str(data.get("status", "")).lower()
                 if state not in ("executed", "rejected", "expired", "failed", "acknowledged"):
                     return True
-                conn.execute(
+                reason = str(data.get("reason", ""))[:500]
+                updated_cmd = conn.execute(
                     """
                     UPDATE lighting.staging_commands SET state=%s,ack_at=clock_timestamp(),
                       result=%s,reason=%s,updated_at=clock_timestamp()
                     WHERE command_id=%s AND state IN ('queued','sent','acknowledged','executed')
+                    RETURNING command_id
                     """,
-                    (state, json.dumps(data), str(data.get("reason", ""))[:500], cid),
-                )
+                    (state, json.dumps(data), reason, cid),
+                ).fetchone()
+                if updated_cmd:
+                    record_audit_event(
+                        conn,
+                        tenant_id=row["tenant_id"],
+                        site_id=row["site_id"],
+                        category="control",
+                        action=f"LIGHTING_DIM_{state.upper()}",
+                        actor_id=row["user_id"],
+                        requested_by=row["user_id"],
+                        executed_by=row["user_id"],
+                        target=f"asset:{row['asset_id']}",
+                        policy_outcome="denied" if state == "rejected" else "allowed",
+                        final_state=state,
+                        reason=reason or f"Device reported dimming command {state}",
+                        correlation_id=row["command_id"],
+                        details={
+                            "command_id": str(row["command_id"]),
+                            "device_code": row["device_code"],
+                            "brightness_pct": row["brightness"],
+                            "observed_value": data.get("observed_value"),
+                            "approval_ref": str(row["approval_ref"]) if row.get("approval_ref") else None,
+                        },
+                    )
             return True
         except ValueError:
             LOG.warning("Invalid command result dropped topic=%s", getattr(message, "topic", "?"))
@@ -231,14 +257,17 @@ class Dispatcher:
                     return True
 
                 reason = str(data.get("reason", ""))[:500]
-                conn.execute(
+                updated_led_cmd = conn.execute(
                     """
                     UPDATE lighting.led_commands
                     SET state=%s, ack_at=clock_timestamp(), result=%s, reason=%s, updated_at=clock_timestamp()
                     WHERE command_id=%s AND state IN ('queued','sent','acknowledged','executed')
+                    RETURNING command_id
                     """,
                     (cmd_state, Jsonb(data), reason, cid),
-                )
+                ).fetchone()
+                if not updated_led_cmd:
+                    return True
 
                 # Propagate delivery state to LED publication or Emergency Broadcast target rows
                 if row["command_type"] == "activate_manifest" and row["reference_id"]:
@@ -287,6 +316,85 @@ class Dispatcher:
                             """,
                             (row["reference_id"],),
                         )
+                    meta = conn.execute(
+                        """
+                        SELECT p.content_id, p.publisher_id, c.author_id, c.approved_by
+                        FROM lighting.led_publications p
+                        JOIN lighting.led_contents c USING (content_id)
+                        WHERE p.publication_id = %s
+                        """,
+                        (row["reference_id"],),
+                    ).fetchone()
+                    record_audit_event(
+                        conn,
+                        tenant_id=row["tenant_id"],
+                        site_id=row["site_id"],
+                        category="publication",
+                        action="CONTENT_DELIVERY_UPDATED",
+                        actor_id=meta["publisher_id"] if meta else row["user_id"],
+                        requested_by=meta["author_id"] if meta else row["user_id"],
+                        approved_by=meta["approved_by"] if meta else None,
+                        executed_by=meta["publisher_id"] if meta else row["user_id"],
+                        target=f"content:{meta['content_id']}" if meta else f"asset:{row['asset_id']}",
+                        policy_outcome="denied" if raw_status == "rejected" else "allowed",
+                        final_state=target_state,
+                        reason=reason or f"LED player reported {raw_status}",
+                        correlation_id=row["command_id"],
+                        details={
+                            "command_id": str(row["command_id"]),
+                            "publication_id": str(row["reference_id"]),
+                            "asset_id": str(row["asset_id"]),
+                            "device_code": row["device_code"],
+                            "publication_status": pub_state,
+                            "player_status": raw_status,
+                        },
+                    )
+                elif row["command_type"] in ("revoke_manifest", "expire_manifest"):
+                    payload_obj = row.get("payload") or {}
+                    content_ref = payload_obj.get("content_id")
+                    meta = (
+                        conn.execute(
+                            "SELECT content_id, author_id, approved_by FROM lighting.led_contents WHERE content_id = %s",
+                            (UUID(str(content_ref)),),
+                        ).fetchone()
+                        if content_ref
+                        else None
+                    )
+                    if row["command_type"] == "revoke_manifest" and row["reference_id"]:
+                        conn.execute(
+                            """
+                            UPDATE lighting.led_publication_targets
+                            SET message=%s, updated_at=clock_timestamp()
+                            WHERE publication_id=%s AND asset_id=%s
+                            """,
+                            (reason or f"Player confirmed revoke ({raw_status})", row["reference_id"], row["asset_id"]),
+                        )
+                    record_audit_event(
+                        conn,
+                        tenant_id=row["tenant_id"],
+                        site_id=row["site_id"],
+                        category="publication",
+                        action=(
+                            "CONTENT_REVOKE_DELIVERY_UPDATED"
+                            if row["command_type"] == "revoke_manifest"
+                            else "CONTENT_EXPIRE_DELIVERY_UPDATED"
+                        ),
+                        actor_id=row["user_id"],
+                        requested_by=meta["author_id"] if meta else row["user_id"],
+                        approved_by=meta["approved_by"] if meta else None,
+                        executed_by=row["user_id"],
+                        target=f"content:{meta['content_id']}" if meta else f"asset:{row['asset_id']}",
+                        policy_outcome="denied" if raw_status == "rejected" else "allowed",
+                        final_state=cmd_state,
+                        reason=reason or f"LED player reported {raw_status} for {row['command_type']}",
+                        correlation_id=row["command_id"],
+                        details={
+                            "command_id": str(row["command_id"]),
+                            "asset_id": str(row["asset_id"]),
+                            "device_code": row["device_code"],
+                            "player_status": raw_status,
+                        },
+                    )
                 elif row["command_type"] == "emergency_override" and row["reference_id"]:
                     t_state = (
                         "active" if raw_status in ("active", "executed", "verified")
@@ -300,6 +408,32 @@ class Dispatcher:
                         """,
                         (t_state, reason or f"Player reported {raw_status}", row["reference_id"], row["asset_id"]),
                     )
+                    emg_meta = conn.execute(
+                        "SELECT requested_by, verified_by FROM lighting.emergency_broadcasts WHERE broadcast_id = %s",
+                        (row["reference_id"],),
+                    ).fetchone()
+                    record_audit_event(
+                        conn,
+                        tenant_id=row["tenant_id"],
+                        site_id=row["site_id"],
+                        category="emergency",
+                        action="EMERGENCY_DELIVERY_UPDATED",
+                        actor_id=emg_meta["verified_by"] if emg_meta else row["user_id"],
+                        requested_by=emg_meta["requested_by"] if emg_meta else row["user_id"],
+                        approved_by=emg_meta["verified_by"] if emg_meta else row["user_id"],
+                        executed_by=row["user_id"],
+                        target=f"emergency:{row['reference_id']}",
+                        policy_outcome="denied" if raw_status == "rejected" else "allowed",
+                        final_state=t_state,
+                        reason=reason or f"LED player reported emergency override {raw_status}",
+                        correlation_id=row["command_id"],
+                        details={
+                            "command_id": str(row["command_id"]),
+                            "asset_id": str(row["asset_id"]),
+                            "device_code": row["device_code"],
+                            "player_status": raw_status,
+                        },
+                    )
                 elif row["command_type"] == "emergency_clear" and row["reference_id"]:
                     conn.execute(
                         """
@@ -308,6 +442,32 @@ class Dispatcher:
                         WHERE broadcast_id=%s AND asset_id=%s
                         """,
                         (reason or "Player confirmed normal playlist restored", row["reference_id"], row["asset_id"]),
+                    )
+                    emg_meta = conn.execute(
+                        "SELECT requested_by, verified_by FROM lighting.emergency_broadcasts WHERE broadcast_id = %s",
+                        (row["reference_id"],),
+                    ).fetchone()
+                    record_audit_event(
+                        conn,
+                        tenant_id=row["tenant_id"],
+                        site_id=row["site_id"],
+                        category="emergency",
+                        action="EMERGENCY_RESTORE_DELIVERY_UPDATED",
+                        actor_id=row["user_id"],
+                        requested_by=emg_meta["requested_by"] if emg_meta else row["user_id"],
+                        approved_by=emg_meta["verified_by"] if emg_meta else row["user_id"],
+                        executed_by=row["user_id"],
+                        target=f"emergency:{row['reference_id']}",
+                        policy_outcome="denied" if raw_status == "rejected" else "allowed",
+                        final_state="restored" if raw_status not in ("failed", "rejected") else cmd_state,
+                        reason=reason or "Player confirmed normal playlist restored",
+                        correlation_id=row["command_id"],
+                        details={
+                            "command_id": str(row["command_id"]),
+                            "asset_id": str(row["asset_id"]),
+                            "device_code": row["device_code"],
+                            "player_status": raw_status,
+                        },
                     )
             return True
         except ValueError:
@@ -436,7 +596,7 @@ class Dispatcher:
                 break
         with connection(dicts=True) as conn, conn.transaction():
             # Readback only confirms what telemetry reports; is_demo stays visible.
-            conn.execute(
+            verified_cmds = conn.execute(
                 """
                 UPDATE lighting.staging_commands c SET state='verified',verified_at=t.received_time,
                   updated_at=clock_timestamp(),reason='Matched a newer synced measured telemetry report'
@@ -453,25 +613,88 @@ class Dispatcher:
                     WHERE newer.asset_id=c.asset_id AND newer.tenant_id=c.tenant_id
                       AND newer.created_at>c.created_at AND newer.sent_at IS NOT NULL
                       AND newer.sent_at<=t.source_time)
+                RETURNING c.command_id, c.tenant_id, c.site_id, c.asset_id, c.user_id, c.brightness, c.approval_ref
                 """
-            )
-            conn.execute(
+            ).fetchall()
+            for vc in verified_cmds:
+                record_audit_event(
+                    conn,
+                    tenant_id=vc["tenant_id"],
+                    site_id=vc["site_id"],
+                    category="control",
+                    action="LIGHTING_DIM_VERIFIED",
+                    actor_id=vc["user_id"],
+                    requested_by=vc["user_id"],
+                    executed_by=vc["user_id"],
+                    target=f"asset:{vc['asset_id']}",
+                    policy_outcome="allowed",
+                    final_state="verified",
+                    reason="Matched a newer synced measured telemetry report",
+                    correlation_id=vc["command_id"],
+                    details={
+                        "command_id": str(vc["command_id"]),
+                        "brightness_pct": vc["brightness"],
+                        "approval_ref": str(vc["approval_ref"]) if vc.get("approval_ref") else None,
+                    },
+                )
+            expired_cmds = conn.execute(
                 """
                 UPDATE lighting.staging_commands SET state='expired',reason='No matching telemetry before deadline',
                     updated_at=clock_timestamp()
                 WHERE state IN ('queued','sent','acknowledged','executed') AND expires_at<clock_timestamp()
+                RETURNING command_id, tenant_id, site_id, asset_id, user_id, brightness
                 """
-            )
+            ).fetchall()
+            for ec in expired_cmds:
+                record_audit_event(
+                    conn,
+                    tenant_id=ec["tenant_id"],
+                    site_id=ec["site_id"],
+                    category="control",
+                    action="LIGHTING_DIM_EXPIRED",
+                    actor_id=ec["user_id"],
+                    requested_by=ec["user_id"],
+                    executed_by=ec["user_id"],
+                    target=f"asset:{ec['asset_id']}",
+                    policy_outcome="allowed",
+                    final_state="expired",
+                    reason="No matching telemetry before deadline",
+                    correlation_id=ec["command_id"],
+                    details={"command_id": str(ec["command_id"]), "brightness_pct": ec["brightness"]},
+                )
             # Automated W7 LED Content expiry & Emergency Broadcast TTL expiry + restore to normal playlist.
             sync_expired_contents(conn)
             sync_expired_emergencies(conn)
-            conn.execute(
+            expired_led_cmds = conn.execute(
                 """
                 UPDATE lighting.led_commands SET state='expired', reason='LED command expired before acknowledgement',
                     updated_at=clock_timestamp()
                 WHERE state IN ('queued','sent') AND expires_at < clock_timestamp()
+                RETURNING command_id, tenant_id, site_id, asset_id, user_id, command_type, reference_id
                 """
-            )
+            ).fetchall()
+            for elc in expired_led_cmds:
+                is_emg = elc["command_type"] in ("emergency_override", "emergency_clear")
+                record_audit_event(
+                    conn,
+                    tenant_id=elc["tenant_id"],
+                    site_id=elc["site_id"],
+                    category="emergency" if is_emg else "publication",
+                    action="LED_COMMAND_EXPIRED",
+                    actor_id=elc["user_id"],
+                    requested_by=elc["user_id"],
+                    executed_by=elc["user_id"],
+                    target=f"asset:{elc['asset_id']}",
+                    policy_outcome="allowed",
+                    final_state="expired",
+                    reason="LED command expired before acknowledgement",
+                    correlation_id=elc["command_id"],
+                    details={
+                        "command_id": str(elc["command_id"]),
+                        "command_type": elc["command_type"],
+                        "reference_id": str(elc["reference_id"]) if elc["reference_id"] else None,
+                    },
+                )
 
             if not self.connected.is_set():
                 return

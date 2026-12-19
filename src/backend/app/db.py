@@ -481,6 +481,32 @@ def get_user_roles(user_id: str) -> list[str]:
         return []
 
 
+def get_user_scopes(user_id: str) -> list[dict]:
+    """Return authorized (tenant_id, site_id, roles) entries for GET /api/v1/auth/me."""
+    query = text("""
+        SELECT tenant_id::text AS tenant_id,
+               site_id::text AS site_id,
+               array_agg(DISTINCT role_code ORDER BY role_code) AS roles
+        FROM lighting.users_roles
+        WHERE user_id = CAST(:user_id AS uuid)
+        GROUP BY tenant_id, site_id
+        ORDER BY tenant_id, site_id
+    """)
+    try:
+        with get_engine().connect() as conn:
+            rows = conn.execute(query, {"user_id": str(user_id)}).mappings().all()
+        return [
+            {
+                "tenant_id": str(r["tenant_id"]),
+                "site_id": str(r["site_id"]),
+                "roles": list(r["roles"] or []),
+            }
+            for r in rows
+        ]
+    except Exception:
+        return []
+
+
 def upsert_user_mfa(user_id: str, username: str, display_name: str, password_hash: str, mfa_secret: str, mfa_enabled: bool):
     query = text("""
         INSERT INTO lighting.users (user_id, username, display_name, password_hash, mfa_secret, mfa_enabled)
