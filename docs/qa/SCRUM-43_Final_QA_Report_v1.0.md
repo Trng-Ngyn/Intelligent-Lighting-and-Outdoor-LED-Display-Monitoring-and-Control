@@ -14,7 +14,7 @@
 | Ingestion > 500 msg/s | DE ghi 593,586648 msg/s. QA đối chiếu được phép tính. Chưa xác nhận tương đương với bài chạy k6/Locust theo ticket. | Đạt ngưỡng trong lần chạy DE. Xác minh chính thức BLOCKED |
 | Đủ số liệu thực tế, toàn bộ case trọng yếu PASS | Thiếu hai phép đo SLA, danh sách critical được phê duyệt và bằng chứng tương ứng. | BLOCKED |
 
-[Hồ sơ tuần 6](../specifications/GATE_G2_ACCEPTANCE_AND_DEMO_W6.md) chuyển phần HIL sang Sprint 4. [Biên bản PO tuần 7](../specifications/GATE_G2_ACCEPTANCE_MINUTES_AND_DEMO_SCRIPT_W7.md) ghi firmware đạt, trong khi [hồ sơ lab](../test_reports/FIRMWARE_W6_HARDWARE_VALIDATION.md#L3-L5) vẫn ghi PENDING / NOT RUN. QA giữ nguyên kết luận của PO trong nguồn và đề nghị đối soát build, thiết bị và log thực tế. RFP tiếng Anh (bản local `PCCOM_RFP_Intelligent_Lighting_and_Outdoor_LED_Display_Systems.md`, dòng 238) đặt G2 ở tuần 8, gồm cả display publishing, fallback, diễn tập triển khai và rollback, cùng khả năng bắt đầu quan sát. SCRUM-43 chưa xác minh trọn phạm vi đó.
+[Hồ sơ tuần 6](../specifications/GATE_G2_ACCEPTANCE_AND_DEMO_W6.md) chuyển phần HIL sang Sprint 4. [Biên bản PO tuần 7](../specifications/GATE_G2_ACCEPTANCE_MINUTES_AND_DEMO_SCRIPT_W7.md) ghi firmware đạt, trong khi [hồ sơ lab](../test_reports/FIRMWARE_W6_HARDWARE_VALIDATION.md#L3-L5) vẫn ghi PENDING / NOT RUN. QA giữ nguyên kết luận của PO trong nguồn và đề nghị đối soát build, thiết bị và log thực tế. RFP `PCCOM_RFP_Intelligent_Lighting_and_Outdoor_LED_Display_Systems.md`, dòng 238 đặt G2 ở tuần 8, gồm cả display publishing, fallback, diễn tập triển khai và rollback, cùng khả năng bắt đầu quan sát. SCRUM-43 chưa xác minh trọn phạm vi đó.
 
 ## 2. Baseline và phương pháp
 
