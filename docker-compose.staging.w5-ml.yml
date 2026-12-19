@@ -1,0 +1,12 @@
+services:
+  w5-ml-inference:
+    image: ${W5_ML_IMAGE:-w5-ml-inference:w5}
+    build:
+      context: ${W5_ML_CONTEXT:?Set W5_ML_CONTEXT to the absolute path of the W5-ML checkout}
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    init: true
+    read_only: true
+    security_opt: ["no-new-privileges:true"]
+    expose: ["8000"]
+    networks: [data]
