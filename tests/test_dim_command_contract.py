@@ -27,7 +27,7 @@ if str(SRC) not in sys.path:
 
 from iot_protocol.headers import verify_envelope  # noqa: E402
 from iot_protocol.signing import derive_device_key  # noqa: E402
-from staging_api.dispatcher import command_packet  # noqa: E402
+from staging_api.domain import build_dim_command_packet as command_packet  # noqa: E402
 
 SECRET = "contract-dummy-secret"
 COMMAND_ID = "ca1e1d49-fda1-4894-b98e-cb09353d5f79"
