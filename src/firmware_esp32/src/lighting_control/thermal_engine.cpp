@@ -1,4 +1,5 @@
 #include "lighting_control/thermal_engine.h"
+#include <math.h>
 namespace lighting {
 ThermalDeratingEngine::ThermalDeratingEngine(float derate_c, float shutdown_c,
                                              float factor, uint32_t recovery_ms)

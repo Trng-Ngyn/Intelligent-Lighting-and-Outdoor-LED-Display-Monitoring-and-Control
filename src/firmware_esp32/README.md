@@ -1,85 +1,86 @@
 # ESP32 Lighting Controller Firmware
 
-> **Phân hệ:** Package A - Lighting Operations (LGT 01 - LGT 08)  
-> **Nền tảng:** ESP32-WROOM-32 / ESP32-S3  
-> **Framework:** Arduino / PlatformIO / ESP-IDF  
+**Phân hệ:** IoT & Edge — Lighting Control
+**Nền tảng build:** ESP32-WROOM-32 / PlatformIO / Arduino
+**PlatformIO env:** `esp32dev`, `espressif32@6.10.0` (Arduino-ESP32 2.x LEDC API)
 
----
+## 1. Luồng điều khiển
 
-## 📌 Tính năng đáp ứng Hồ sơ kỹ thuật (RFP)
-1. **Thu thập Telemetry chuẩn Annex C (DAT 01):** Định kỳ 60 giây gửi các thông số: công suất tiêu thụ (`W`), điện năng tích lũy (`Wh`), điện áp (`V`), dòng điện (`A`), hệ số công suất (`power_factor`), nhiệt độ bóng đèn (`°C`) và cường độ sáng môi trường (`lux`).
-2. **Thực thi lệnh điều khiển từ xa an toàn (LGT 02, CTL 01, CTL 02):**
-   - Hỗ trợ lệnh điều chỉnh độ sáng `DIM` (0 - 100% qua PWM) và `SWITCH` (đóng/ngắt rơ-le nguồn).
-   - Kiểm tra hạn lệnh (`expires_at`), chống thực thi lệnh cũ/lệnh lặp (Replay protection).
-   - Gửi phản hồi kết quả thực thi (`status: EXECUTED / REJECTED / EXPIRED`) kèm giá trị thực tế quan sát được về Cloud.
-3. **Chế độ tự hành khi mất kết nối mạng (OPS 02, CTL 04):** Khi mất kết nối Cloud/MQTT quá 180s, thiết bị tự động chuyển sang chế độ fallback cục bộ: tự động tăng/giảm độ sáng dựa theo cảm biến quang học (LDR) mà không bị gián đoạn hoạt động.
-4. **Bảo vệ phần cứng độc lập (LGT 06, LGT 07):**
-   - Giảm độ sáng tự động khi nhiệt độ vượt ngưỡng cảnh báo (Thermal Derating ≥ 75°C).
-   - Ngắt rơ-le khẩn cấp bảo vệ bóng đèn khi nhiệt độ nguy hiểm (≥ 85°C).
+```text
+MQTT command -> validation/expiry -> Thermal Engine + Offline Fallback
+             -> Safety Supervisor -> LightingOutputManager
+             -> PWM-to-0-10V (selected by default) OR DALI adapter
+```
 
----
+`SafetySupervisor` là nơi quyết định `final_brightness_pct`. `LightingOutputManager` chỉ gọi backend đã chọn. Không gửi đồng thời PWM và DALI đến cùng một driver.
 
-## 🔌 Sơ đồ đấu nối chân (Pinout Mapping)
+## 2. Backend đầu ra
 
-| Linh kiện / Chức năng | Chân ESP32 | Ghi chú kỹ thuật |
-| :--- | :---: | :--- |
-| **PWM Dimming Output** | **GPIO 18** | Tần số 5kHz, độ phân giải 8-bit (nối vào Driver LED DIM 0-10V hoặc MOSFET) |
-| **Rơ-le Cắt Nguồn (Relay)** | **GPIO 23** | Điều khiển cuộn hút rơ-le 220VAC cắt nguồn tổng khi khẩn cấp |
-| **Cảm biến Ánh sáng (LDR)** | **GPIO 34** | Chân Analog (ADC1_CH6), đọc giá trị lux môi trường |
-| **Cảm biến Nhiệt độ (DHT/DS)**| **GPIO 4** | Giám sát nhiệt độ bên trong vỏ đèn |
-| **Đèn LED báo trạng thái** | **GPIO 2** | Sáng khi kết nối MQTT thành công, nhấp nháy khi mất mạng |
+### PWM-to-0–10V (backend mặc định)
 
----
+- ESP32 GPIO18 xuất PWM 5kHz, 12-bit bằng LEDC.
+- Tín hiệu GPIO là PWM logic 3.3V, phải đưa qua module PWM-to-0–10V bên ngoài.
+- Không nối GPIO18 trực tiếp vào chân DIM+/DIM− 0–10V của LED Driver.
+- Cần xác nhận converter chấp nhận logic 3.3V; nếu converter yêu cầu 5V phải dùng level shifter phù hợp.
+- `PwmFadeController` tạo ramp không blocking, mặc định 4 giây.
 
-## 🚀 Hướng dẫn nạp code (Flash Firmware)
+### DALI DT6
 
-### Cách 1: Nạp qua PlatformIO (VS Code)
-1. Cài đặt extension **PlatformIO IDE** trên VS Code.
-2. Mở thư mục `src/firmware_esp32`.
-3. Chỉnh sửa `WIFI_SSID` và `WIFI_PASSWORD` trong file [`include/config.h`](include/config.h).
-4. Cắm cáp Micro-USB / Type-C nối ESP32 với máy tính.
-5. Bấm nút **Build (✔)** và **Upload (➡)** trên thanh công cụ của PlatformIO.
+- `DaliLogarithmicArcPowerMapper` chuyển brightness % sang Arc Power Level 0–254.
+- `DaliBusAdapter` và `DaliControllerOutput` cung cấp adapter contract cho module DALI Master cách ly.
+- Module-specific `IDaliMasterModule` vẫn phải được triển khai theo datasheet của module Lab. Firmware mặc định không chọn DALI vì model giao tiếp chưa được xác định trong repository.
+- Không nối GPIO ESP32 trực tiếp vào DA/DA; phải dùng DALI Master/transceiver và bus power supply phù hợp.
 
-### Cách 2: Nạp qua Arduino IDE
-1. Cài đặt board **esp32 by Espressif Systems** trong Boards Manager.
-2. Cài đặt các thư viện cần thiết trong Library Manager:
-   - `ArduinoJson` (v6.x)
-   - `PubSubClient`
-3. Đổi tên file [`src/main.cpp`](src/main.cpp) thành `firmware_esp32.ino` và mở bằng Arduino IDE.
-4. Chọn Board: **ESP32 Dev Module**, chọn đúng Cổng COM và bấm **Upload**.
+Chọn backend tại `include/config.h` bằng `LIGHTING_OUTPUT_BACKEND`. Nếu chọn DALI khi chưa có driver module-specific, firmware sẽ fail-closed và giữ relay OFF.
 
----
+## 3. Safety policy
 
-## 📡 Cấu trúc Topic MQTT
-- **Gửi Telemetry (ESP32 -> Cloud):** `pccom/lighting/SITE_01/LGT_NODE_001/telemetry`
-- **Nhận Lệnh (Cloud -> ESP32):** `pccom/lighting/SITE_01/LGT_NODE_001/command`
-- **Báo cáo Kết quả (ESP32 -> Cloud):** `pccom/lighting/SITE_01/LGT_NODE_001/result`
+| Điều kiện | Hành động |
+|---|---|
+| Nhiệt độ ≤75°C | Không thermal derating |
+| Nhiệt độ >75°C và ≤90°C | Brightness × 0.8 |
+| Nhiệt độ >90°C | Output OFF + relay OFF |
+| Shutdown recovery | Nhiệt độ dưới 75°C liên tục 300 giây |
+| NTC invalid/chưa cấu hình | Safety Supervisor giới hạn 30%; OFF theo lịch vẫn được phép |
+| MQTT mất kết nối >300 giây | Chuyển local schedule nếu RTC hợp lệ |
+| RTC invalid | Giữ mức sáng hợp lệ gần nhất; không tự tính lịch |
 
+Lịch fallback: 18:00–22:00 100%; 22:00–00:00 70%; 00:00–05:00 40%; 05:00–05:30 dùng lux/hysteresis; 05:30–18:00 OFF.
 
-## Lighting Control Modules
+## 4. Cấu hình cảm biến
 
-Các module C++ mới được đặt tại:
-- `include/lighting_control/dali_controller.h` và `src/lighting_control/dali_controller.cpp`
-- `include/lighting_control/fade_controller.h` và `src/lighting_control/fade_controller.cpp`
-- `include/lighting_control/thermal_engine.h` và `src/lighting_control/thermal_engine.cpp`
-- `include/lighting_control/offline_fallback_manager.h` và `src/lighting_control/offline_fallback_manager.cpp`
+- NTC ADC: GPIO35, ADC1. `NTC_SENSOR_CONFIGURED` mặc định `0`.
+- Thông số mặc định 10kΩ/Beta 3950 chỉ là ví dụ. Chỉ bật NTC sau khi xác nhận datasheet, điện trở cố định và topology phân áp.
+- LDR ADC: GPIO34; phép đổi ADC sang lux hiện là ước lượng, cần hiệu chuẩn hoặc thay bằng BH1750.
+- Relay: GPIO23, active HIGH theo cấu hình mặc định; xác nhận module relay thật trước khi đấu tải.
 
-Các module độc lập, được gọi từ lớp tích hợp sau khi Safety Supervisor và bộ điều phối main được nối vào luồng điều khiển. `IDaliBus` và `IArcPowerMapper` là các interface; cần adapter/transceiver DALI thực tế và bộ chuyển đổi arc-power được đặc tả ở Subtask 3. Không có DALI transceiver/pinout trong repository hiện tại nên chưa có adapter phần cứng thật.
+## 5. Build firmware
 
-**Quan trọng:** `main.cpp` hiện tại vẫn chứa đường điều khiển PWM cũ. Không xem PWM là DALI và không dùng trạng thái `COMMAND_SENT`/`UNVERIFIED` làm bằng chứng đầu ra quang học. Việc nối module mới vào luồng firmware chính sẽ thực hiện sau Safety Supervisor và cấu hình phần cứng DALI đã xác nhận.
+```bash
+cd src/firmware_esp32
+pio run -e esp32dev
+```
 
+Build này cần PlatformIO và thư viện khai báo trong `platformio.ini`. Nếu nâng Arduino-ESP32 lên 3.x, phải rà soát API LEDC vì firmware hiện dùng API 2.x (`ledcSetup`, `ledcAttachPin`, `ledcWrite(channel, duty)`).
 
-## Safety Supervisor
+## 6. Host tests khi chưa có board
 
-Safety Supervisor C++ được triển khai tại:
-- `include/lighting_control/safety_decision.h`
-- `include/lighting_control/fault_manager.h`
-- `include/lighting_control/safety_supervisor.h`
-- `src/lighting_control/fault_manager.cpp`
-- `src/lighting_control/safety_supervisor.cpp`
+Từ root repository:
 
-Supervisor là lớp ra quyết định duy nhất cho `final_brightness_pct`; nó không tự gửi lệnh DALI. Lỗi phần cứng nghiêm trọng và thermal shutdown yêu cầu OFF 0%; lỗi cảm biến nhiệt độ áp dụng mức 30% như giới hạn mặc định, nhưng lịch/command OFF vẫn được phép tắt đèn. Lỗi bus DALI được đánh dấu `physical_output=UNKNOWN` và không phát lệnh mới vì không thể bảo đảm truyền được lệnh OFF qua bus đang lỗi.
+```bash
+PYTHONPATH=src python -m unittest discover -s tests -p "test_scrum28_output.py" -v
+PYTHONPATH=src python -m unittest discover -s tests -p "test_lighting_control.py" -v
+PYTHONPATH=src python -m unittest discover -s tests -p "test_safety_supervisor.py" -v
+./tools/test_scrum28_cpp.sh
+```
 
-Unit test Python chạy từ root repository bằng `python -m unittest discover -s tests -p "test_*.py" -v`. C++ host harness và lệnh biên dịch được mô tả trong `tests/cpp/test_safety_supervisor.cpp` và `src/lighting_control/safety/README.md`. Host harness không thay thế PlatformIO build hoặc kiểm thử phần cứng.
+Host tests xác nhận logic, không thay thế PlatformIO build hoặc kiểm thử trên ESP32/Driver thật.
 
-**Trạng thái tích hợp:** Safety Supervisor hiện là module độc lập; chưa thay thế luồng PWM cũ trong `src/main.cpp`. Không tuyên bố đây là DALI thực tế cho tới khi có adapter/transceiver và cấu hình phần cứng tương ứng.
+## 7. Tài liệu liên quan
+
+- `docs/w5/iot/SCRUM-28_IMPLEMENTATION_GUIDE.md`
+- `docs/w5/iot/SCRUM-28_HARDWARE_TEST_REPORT_TEMPLATE.md`
+- `docs/w5/iot/SCRUM-28_TEST_REPORT.md`
+- `docs/w5/iot/SCRUM-28_FILE_MANIFEST.md`
+
+**Trạng thái nghiệm thu:** software/host preparation có test; hardware-in-the-loop và physical output verification đang PENDING do chưa có mạch/driver thật.
