@@ -13,6 +13,8 @@
 #include "freertos/task.h"
 
 #include "pccom_nvs.h"
+#include "pccom_actuator_esp.h"
+#include "pccom_network.h"
 #include "pccom_payload.h"
 #include "pccom_security.h"
 #include "pccom_sensors.h"
@@ -23,7 +25,10 @@ static const char *TAG = "pccom-telemetry";
  * - ambient_lux and the top-level "sensors" object come from BH1750 + Hall /
  *   reed switches through pccom_sensors.
  * - power/energy/voltage/current/power_factor/temperature are still simulated
- *   with jitter; brightness_pct/relay_state remain fixed lab state.
+ *   with jitter.
+ * - dimming_pct / relay_state are the last *commanded* actuator state, not a
+ *   measured light level. They are tagged quality=estimated/evidence=commanded
+ *   so the cloud does not mark a DIM command verified from them.
  * All serialization happens in pccom_payload.c with snprintf into static
  * buffers: no heap allocation while building or signing a message. */
 
@@ -60,23 +65,22 @@ static void snapshot_sensors(const pccom_sensor_state_t *state,
     out->lux = state->lux;
     out->lux_valid = state->lux_valid;
     out->bh1750_ok = state->bh1750_ok;
+
+    pccom_actuator_state_t actuator;
+    pccom_actuator_get(&actuator);
+    out->actuator_valid = actuator.valid;
+    out->dimming_pct = actuator.dimming_pct;
+    out->relay_on = actuator.relay_on;
 }
 
-/* q_publish policy (len 8): drop-oldest, newest message wins. Network Manager
- * remains the only consumer and the only MQTT publisher. */
+/* q_publish policy (len 8): drop-oldest, newest message wins. The queue helper
+ * lives in Network Manager because it is the only MQTT publisher. */
 static bool enqueue_publish(pccom_context_t *ctx,
                             const pccom_publish_item_t *item)
 {
-    if (xQueueSend(ctx->publish_queue, item, 0) == pdTRUE) {
+    if (pccom_network_enqueue(item)) {
         return true;
     }
-
-    pccom_publish_item_t stale;
-    if (xQueueReceive(ctx->publish_queue, &stale, 0) == pdTRUE) {
-        (void)xQueueSend(ctx->publish_queue, item, 0);
-    }
-    ctx->dropped_publishes++;
-    ctx->queue_overflow++;
     ESP_LOGW(TAG, "q_publish đầy, drop-oldest topic=%s dropped=%lu",
              item->topic, (unsigned long)ctx->dropped_publishes);
     return false;
@@ -213,7 +217,7 @@ void pccom_ingestion_task(void *arg)
     for (;;) {
         (void)esp_task_wdt_reset();
 
-        /* Drain GPIO at 50ms cadence even between 10s telemetry samples so a
+        /* Drain GPIO at a fixed cadence even between 10s telemetry samples so a
          * vehicle enter/exit alert is not delayed by the telemetry interval. */
         const uint32_t now_ms = monotonic_ms();
         pccom_vehicle_event_t event;
@@ -222,7 +226,7 @@ void pccom_ingestion_task(void *arg)
                                   event);
         }
 
-        if (xQueueReceive(ctx->sample_queue, &req, pdMS_TO_TICKS(50)) != pdTRUE) {
+        if (xQueueReceive(ctx->sample_queue, &req, pdMS_TO_TICKS(PCCOM_SENSOR_POLL_MS)) != pdTRUE) {
             continue;
         }
 

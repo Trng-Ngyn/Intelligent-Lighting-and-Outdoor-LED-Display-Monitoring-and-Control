@@ -71,6 +71,25 @@ static void test_debounce_ignores_contact_bounce(void)
     assert(debounce.stable_active);
 }
 
+static void test_debounce_single_edge_promotes_on_tick(void)
+{
+    /* Regression: the firmware receives one ISR edge and then no further
+     * event. Previously the candidate never became stable because promotion
+     * only happened inside pccom_debounce_update(). */
+    pccom_debounce_t debounce;
+    pccom_debounce_init(&debounce, false);
+
+    bool changed = false;
+    (void)pccom_debounce_update(&debounce, true, 0, 40, &changed);
+    assert(!changed);
+    assert(!debounce.stable_active);
+
+    assert(!pccom_debounce_tick(&debounce, 39, 40));
+    assert(pccom_debounce_tick(&debounce, 40, 40));
+    assert(debounce.stable_active);
+    assert(debounce.stable_active == debounce.raw_active);
+}
+
 static void test_debounce_release(void)
 {
     pccom_debounce_t debounce;
@@ -121,6 +140,7 @@ int main(void)
     test_bh1750_raw_to_lux();
     test_debounce_holds_until_stable_window();
     test_debounce_ignores_contact_bounce();
+    test_debounce_single_edge_promotes_on_tick();
     test_debounce_release();
     test_occupancy_enter_exit_is_edge_triggered();
     return 0;

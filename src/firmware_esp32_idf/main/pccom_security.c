@@ -20,9 +20,10 @@ esp_err_t pccom_copy_device_key(const pccom_config_t *cfg, uint8_t key[32])
     return ESP_OK;
 }
 
-esp_err_t pccom_sign_message(const uint8_t key[32], const char *topic,
-                             const char *correlation_id, const char *ts_ms,
-                             const char *payload, char signature_hex[65])
+static esp_err_t sign_message_n(const uint8_t key[32], const char *topic,
+                                const char *correlation_id, const char *ts_ms,
+                                const char *payload, size_t payload_len,
+                                char signature_hex[65])
 {
     if (key == NULL || topic == NULL || correlation_id == NULL || ts_ms == NULL ||
         payload == NULL || signature_hex == NULL) {
@@ -64,7 +65,7 @@ esp_err_t pccom_sign_message(const uint8_t key[32], const char *topic,
         ret = mbedtls_md_hmac_update(&ctx, (const unsigned char *)"\n", 1);
     }
     if (ret == 0) {
-        ret = mbedtls_md_hmac_update(&ctx, (const unsigned char *)payload, strlen(payload));
+        ret = mbedtls_md_hmac_update(&ctx, (const unsigned char *)payload, payload_len);
     }
     if (ret == 0) {
         ret = mbedtls_md_hmac_finish(&ctx, digest);
@@ -83,6 +84,84 @@ esp_err_t pccom_sign_message(const uint8_t key[32], const char *topic,
     }
     signature_hex[64] = '\0';
     return ESP_OK;
+}
+
+esp_err_t pccom_sign_message(const uint8_t key[32], const char *topic,
+                             const char *correlation_id, const char *ts_ms,
+                             const char *payload, char signature_hex[65])
+{
+    if (payload == NULL) {
+        return ESP_ERR_INVALID_ARG;
+    }
+    return sign_message_n(key, topic, correlation_id, ts_ms, payload,
+                          strlen(payload), signature_hex);
+}
+
+esp_err_t pccom_sign_message_n(const uint8_t key[32], const char *topic,
+                               const char *correlation_id, const char *ts_ms,
+                               const char *payload, size_t payload_len,
+                               char signature_hex[65])
+{
+    return sign_message_n(key, topic, correlation_id, ts_ms, payload,
+                          payload_len, signature_hex);
+}
+
+static int hex_nibble(char c)
+{
+    if (c >= '0' && c <= '9') {
+        return c - '0';
+    }
+    if (c >= 'a' && c <= 'f') {
+        return c - 'a' + 10;
+    }
+    if (c >= 'A' && c <= 'F') {
+        return c - 'A' + 10;
+    }
+    return -1;
+}
+
+bool pccom_verify_message(const uint8_t key[32], const char *topic,
+                          const char *correlation_id, const char *ts_ms,
+                          const char *payload, size_t payload_len,
+                          const char *signature_hex)
+{
+    if (key == NULL || topic == NULL || correlation_id == NULL ||
+        ts_ms == NULL || payload == NULL || signature_hex == NULL ||
+        strlen(signature_hex) != 64) {
+        return false;
+    }
+
+    uint8_t supplied[32];
+    for (size_t i = 0; i < sizeof(supplied); ++i) {
+        const int high = hex_nibble(signature_hex[i * 2]);
+        const int low = hex_nibble(signature_hex[i * 2 + 1]);
+        if (high < 0 || low < 0) {
+            return false;
+        }
+        supplied[i] = (uint8_t)((high << 4) | low);
+    }
+
+    char computed_hex[65];
+    if (sign_message_n(key, topic, correlation_id, ts_ms, payload, payload_len,
+                       computed_hex) != ESP_OK) {
+        return false;
+    }
+
+    uint8_t computed[32];
+    for (size_t i = 0; i < sizeof(computed); ++i) {
+        const int high = hex_nibble(computed_hex[i * 2]);
+        const int low = hex_nibble(computed_hex[i * 2 + 1]);
+        if (high < 0 || low < 0) {
+            return false;
+        }
+        computed[i] = (uint8_t)((high << 4) | low);
+    }
+
+    uint8_t diff = 0;
+    for (size_t i = 0; i < sizeof(supplied); ++i) {
+        diff |= (uint8_t)(supplied[i] ^ computed[i]);
+    }
+    return diff == 0;
 }
 
 void pccom_new_uuid4(char out[37])

@@ -20,11 +20,47 @@
         "current_a": { "type": "number", "minimum": 0, "maximum": 50 },
         "power_factor": { "type": "number", "minimum": 0, "maximum": 1 },
         "temperature_c": { "type": "number", "minimum": -20, "maximum": 120 },
-        "ambient_lux": { "type": "number", "minimum": 0, "maximum": 100000 }
+        "ambient_lux": { "type": "number", "minimum": 0, "maximum": 100000 },
+        "dimming_pct": {
+          "description": "Trạng thái ĐÃ RA LỆNH, không phải độ sáng đo được.",
+          "type": "object",
+          "required": ["value", "unit", "quality", "evidence"],
+          "properties": {
+            "value": { "type": "integer", "minimum": 0, "maximum": 100 },
+            "unit": { "const": "%" },
+            "quality": { "const": "estimated" },
+            "evidence": { "const": "commanded" }
+          }
+        },
+        "is_on": {
+          "description": "Trạng thái relay ĐÃ RA LỆNH, không phải phản hồi điện.",
+          "type": "object",
+          "required": ["value", "quality", "evidence"],
+          "properties": {
+            "value": { "type": "boolean" },
+            "unit": { "type": "string" },
+            "quality": { "const": "estimated" },
+            "evidence": { "const": "commanded" }
+          }
+        }
+      }
+    },
+    "sensors": {
+      "type": "object",
+      "required": ["occupancy", "positions_mask", "position", "lux",
+                   "lux_valid", "bh1750_ok"],
+      "properties": {
+        "occupancy": { "type": "boolean" },
+        "positions_mask": { "type": "integer", "minimum": 0, "maximum": 15 },
+        "position": { "type": "integer", "minimum": 0, "maximum": 4 },
+        "lux": { "type": "number", "minimum": 0, "maximum": 100000 },
+        "lux_valid": { "type": "boolean" },
+        "bh1750_ok": { "type": "boolean" }
       }
     },
     "brightness_pct": { "type": "integer", "minimum": 0, "maximum": 100 },
     "relay_state": { "type": "boolean" },
+    "state_source": { "const": "commanded" },
     "quality": { "type": "string", "enum": ["GOOD", "ESTIMATED", "DEGRADED"] }
   }
 }

@@ -112,6 +112,18 @@ class PayloadRenderHostTests(unittest.TestCase):
         self.assertTrue(sensors["lux_valid"])
         self.assertTrue(sensors["bh1750_ok"])
 
+        # Commanded actuator state is reported separately from measured data.
+        dimming = payload["metrics"]["dimming_pct"]
+        self.assertEqual(dimming["value"], 65)
+        self.assertEqual(dimming["unit"], "%")
+        self.assertEqual(dimming["quality"], "estimated")
+        self.assertEqual(dimming["evidence"], "commanded")
+        self.assertEqual(payload["metrics"]["is_on"]["value"], True)
+        self.assertEqual(payload["metrics"]["is_on"]["quality"], "estimated")
+        self.assertEqual(payload["state_source"], "commanded")
+        self.assertEqual(payload["brightness_pct"], 65)
+        self.assertIs(payload["relay_state"], True)
+
         # The independent verifier recomputes the HMAC from the exact bytes.
         result = telemetry_verifier.verify_record(
             text,
@@ -123,6 +135,21 @@ class PayloadRenderHostTests(unittest.TestCase):
             device_id=DEVICE_ID,
         )
         self.assertEqual(result["sequence"], 7)
+
+    def test_telemetry_payloads_validate_against_annex_c_schema(self) -> None:
+        try:
+            import jsonschema
+        except ImportError:  # pragma: no cover - dependency is in requirements
+            self.skipTest("jsonschema not installed")
+        schema = json.loads(
+            (ROOT / "docs" / "data_contracts" / "schemas.json").read_text(
+                encoding="utf-8"
+            )
+        )
+        for mode in ("telemetry-good", "telemetry-degraded"):
+            with self.subTest(mode=mode):
+                payload = json.loads(self._render(mode))
+                jsonschema.validate(payload, schema)
 
     def test_telemetry_degraded_keeps_last_lux_and_marks_quality(self) -> None:
         text = self._render("telemetry-degraded")
@@ -137,6 +164,14 @@ class PayloadRenderHostTests(unittest.TestCase):
         self.assertAlmostEqual(sensors["lux"], 98.7, places=3)
         self.assertFalse(sensors["lux_valid"])
         self.assertFalse(sensors["bh1750_ok"])
+
+        dimming = payload["metrics"]["dimming_pct"]
+        self.assertEqual(dimming["value"], 0)
+        self.assertEqual(dimming["quality"], "estimated")
+        self.assertEqual(dimming["evidence"], "commanded")
+        self.assertIs(payload["metrics"]["is_on"]["value"], False)
+        self.assertEqual(payload["brightness_pct"], 0)
+        self.assertIs(payload["relay_state"], False)
 
     def test_vehicle_enter_alert_payload_and_signature(self) -> None:
         text = self._render("alert-enter")

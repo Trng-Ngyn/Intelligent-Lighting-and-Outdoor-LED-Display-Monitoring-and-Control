@@ -24,6 +24,12 @@ typedef struct {
     float lux;        /* last valid lux; never replaced by a fake zero */
     bool lux_valid;
     bool bh1750_ok;
+
+    /* Last commanded actuator state. Deliberately named "dimming" so cloud
+     * consumers cannot confuse it with a measured light level. */
+    bool actuator_valid;
+    uint8_t dimming_pct;
+    bool relay_on;
 } pccom_sensor_snapshot_t;
 
 /* Render Annex C telemetry plus a top-level "sensors" object.

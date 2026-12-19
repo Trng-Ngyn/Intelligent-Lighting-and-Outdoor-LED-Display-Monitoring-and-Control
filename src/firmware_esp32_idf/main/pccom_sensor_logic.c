@@ -57,6 +57,19 @@ bool pccom_debounce_update(pccom_debounce_t *state, bool raw_active,
     return state->stable_active;
 }
 
+bool pccom_debounce_tick(pccom_debounce_t *state, uint32_t now_ms,
+                         uint32_t debounce_ms)
+{
+    if (state == NULL || !state->initialized) {
+        return false;
+    }
+    if (state->stable_active != state->raw_active &&
+        (uint32_t)(now_ms - state->candidate_since_ms) >= debounce_ms) {
+        state->stable_active = state->raw_active;
+    }
+    return state->stable_active;
+}
+
 void pccom_occupancy_init(pccom_occupancy_t *occupancy)
 {
     if (occupancy == NULL) {

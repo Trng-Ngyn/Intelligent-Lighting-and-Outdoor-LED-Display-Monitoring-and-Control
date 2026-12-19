@@ -122,10 +122,16 @@ class TopicAdapter:
         if not isinstance(source_metrics, dict):
             raise ValueError("metrics must be an object")
         source_metrics = dict(source_metrics)
+        # A source may report *commanded* state at the top level and *measured*
+        # state under metrics (the W6 firmware does exactly this). Never let
+        # the legacy top-level shortcut overwrite an explicit metric.
+        explicit = set(source_metrics)
         for name in ("brightness_pct", "is_on", "driver_fault_code"):
-            if name in raw:
+            target = "dimming_pct" if name == "brightness_pct" else name
+            if name in raw and target not in explicit:
                 source_metrics[name] = raw[name]
-        if expected_kind == "lighting" and "is_on" not in source_metrics:
+        if (expected_kind == "lighting" and "is_on" not in source_metrics
+                and "is_on" not in explicit):
             if isinstance(raw.get("relay_state"), bool):
                 source_metrics["is_on"] = raw["relay_state"]
         metrics = {}

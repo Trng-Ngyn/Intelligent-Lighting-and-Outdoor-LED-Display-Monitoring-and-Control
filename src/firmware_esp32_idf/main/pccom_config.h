@@ -81,8 +81,22 @@
 #define PCCOM_VEHICLE_GPIO_POS3 25
 #define PCCOM_VEHICLE_GPIO_POS4 33
 #define PCCOM_VEHICLE_ACTIVE_LEVEL 0
+/* W8 demo tuning: debounce chống dội tiếp điểm Hall/Reed; poll cadence quyết định
+ * độ trễ phát hiện cạnh khi không có thêm ISR edge. Giảm poll để phản hồi nhanh,
+ * tăng debounce nếu môi trường sa bàn rung/nhiễu cơ học. */
 #define PCCOM_VEHICLE_DEBOUNCE_MS 40
+#define PCCOM_SENSOR_POLL_MS 20
 #define PCCOM_GPIO_QUEUE_LEN 16
+
+/* DIM actuator defaults for the W6 devkit. PWM drives the light driver and a
+ * relay GPIO mirrors on/off so a simple relay board also works. Both are plain
+ * numbers here: the ESP-IDF LEDC types stay inside pccom_actuator_esp.c so this
+ * header remains usable by host code. */
+#define PCCOM_ACTUATOR_PWM_GPIO 32
+#define PCCOM_ACTUATOR_RELAY_GPIO 23
+#define PCCOM_ACTUATOR_PWM_FREQ_HZ 5000
+#define PCCOM_ACTUATOR_PWM_RESOLUTION_BITS 10
+#define PCCOM_ACTUATOR_RELAY_ACTIVE_HIGH 1
 
 /* One GPIO edge captured by the ISR and drained by the ingestion task. The
  * ISR only records position/level/time; debounce and event rules run outside

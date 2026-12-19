@@ -1,6 +1,7 @@
 #include "pccom_network.h"
 
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "esp_event.h"
@@ -188,6 +189,85 @@ static esp_err_t publish_item(const pccom_publish_item_t *item)
     return ESP_OK;
 }
 
+bool pccom_network_enqueue(const pccom_publish_item_t *item)
+{
+    if (s_ctx == NULL || item == NULL) {
+        return false;
+    }
+    if (xQueueSend(s_ctx->publish_queue, item, 0) == pdTRUE) {
+        return true;
+    }
+
+    /* Drop-oldest so the newest telemetry/alert/result still gets published. */
+    pccom_publish_item_t stale;
+    if (xQueueReceive(s_ctx->publish_queue, &stale, 0) == pdTRUE) {
+        (void)xQueueSend(s_ctx->publish_queue, item, 0);
+    }
+    s_ctx->dropped_publishes++;
+    s_ctx->queue_overflow++;
+    return false;
+}
+
+static void copy_property(const char *value, char *out, size_t out_size)
+{
+    if (value == NULL || out == NULL || out_size == 0) {
+        return;
+    }
+    strncpy(out, value, out_size - 1);
+    out[out_size - 1] = '\0';
+}
+
+/* Extract correlation_id/ts_ms/signature from the MQTT 5 User Properties and
+ * release the library-owned handle exactly once. The getter returns copies, so
+ * each key/value must be freed here as well. */
+static void take_command_headers(esp_mqtt_event_handle_t event,
+                                 pccom_command_headers_t *out)
+{
+    memset(out, 0, sizeof(*out));
+#if defined(CONFIG_MQTT_PROTOCOL_5)
+    if (event == NULL || event->property == NULL) {
+        return;
+    }
+    mqtt5_user_property_handle_t handle = event->property->user_property;
+    if (handle == NULL) {
+        return;
+    }
+
+    uint8_t count = esp_mqtt5_client_get_user_property_count(handle);
+    if (count > 8) {
+        count = 8;
+    }
+    if (count > 0) {
+        esp_mqtt5_user_property_item_t items[8];
+        uint8_t available = count;
+        if (esp_mqtt5_client_get_user_property(handle, items, &available) == ESP_OK) {
+            for (uint8_t i = 0; i < available; ++i) {
+                if (items[i].key == NULL) {
+                    continue;
+                }
+                if (strcmp(items[i].key, "correlation_id") == 0) {
+                    copy_property(items[i].value, out->correlation_id,
+                                  sizeof(out->correlation_id));
+                } else if (strcmp(items[i].key, "ts_ms") == 0) {
+                    copy_property(items[i].value, out->ts_ms,
+                                  sizeof(out->ts_ms));
+                } else if (strcmp(items[i].key, "signature") == 0) {
+                    copy_property(items[i].value, out->signature,
+                                  sizeof(out->signature));
+                }
+                free((void *)items[i].key);
+                free((void *)items[i].value);
+            }
+        }
+    }
+
+    esp_mqtt5_client_delete_user_property(handle);
+    event->property->user_property = NULL;
+#endif
+    out->complete = out->correlation_id[0] != '\0' && out->ts_ms[0] != '\0' &&
+                    out->signature[0] != '\0';
+}
+
 static void mqtt_event_handler(void *handler_args, esp_event_base_t base,
                                int32_t event_id, void *event_data)
 {
@@ -217,6 +297,21 @@ static void mqtt_event_handler(void *handler_args, esp_event_base_t base,
                 ESP_LOGE(TAG, "publish status online failed: %s", esp_err_to_name(err));
             }
         }
+
+        /* W6 DIM path: subscribe only to this device's command topic. The
+         * broker ACL already restricts the client to it. */
+        if (g_client != NULL && s_cfg != NULL) {
+            char dim_topic[PCCOM_TOPIC_MAX];
+            pccom_reserved_topics(s_cfg, dim_topic, sizeof(dim_topic), NULL, 0);
+            const int sub_id =
+                esp_mqtt_client_subscribe(g_client, dim_topic, PCCOM_MQTT_QOS);
+            if (sub_id < 0) {
+                ESP_LOGE(TAG, "subscribe DIM topic failed: %s", dim_topic);
+            } else {
+                ESP_LOGI(TAG, "subscribed %s qos=%d msg_id=%d", dim_topic,
+                         PCCOM_MQTT_QOS, sub_id);
+            }
+        }
         break;
     }
     case MQTT_EVENT_DISCONNECTED:
@@ -232,8 +327,6 @@ static void mqtt_event_handler(void *handler_args, esp_event_base_t base,
         }
         break;
     case MQTT_EVENT_DATA: {
-        /* S2 không subscribe; nhánh này chỉ để handler lệnh đặt chỗ không bị
-         * kích hoạt ngoài ý định nếu W5 bật subscribe mà quên cập nhật. */
         char topic[PCCOM_TOPIC_MAX];
         size_t topic_len = (size_t)event->topic_len;
         if (topic_len >= sizeof(topic)) {
@@ -243,15 +336,23 @@ static void mqtt_event_handler(void *handler_args, esp_event_base_t base,
             memcpy(topic, event->topic, topic_len);
         }
         topic[topic_len] = '\0';
-        if (pccom_is_reserved_namespace(topic)) {
-            pccom_handle_reserved_command(topic, event->data, (size_t)event->data_len);
+
+        /* Always consume the MQTT 5 property handle, even for topics we do not
+         * act on, or esp-mqtt leaks the list on every inbound message. */
+        pccom_command_headers_t headers;
+        take_command_headers(event, &headers);
+
+        /* Commands are tiny (< 1 KB); a fragmented PUBLISH is unexpected and
+         * cannot be signature-verified as one canonical payload. Drop it. */
+        const bool single_frame =
+            event->data != NULL && event->data_len > 0 &&
+            event->current_data_offset == 0 &&
+            event->data_len == event->total_data_len;
+        if (single_frame && pccom_is_reserved_namespace(topic)) {
+            (void)pccom_handle_reserved_command(
+                s_cfg, s_device_key, topic, event->data,
+                (size_t)event->data_len, &headers);
         }
-#if defined(CONFIG_MQTT_PROTOCOL_5)
-        if (event->property != NULL && event->property->user_property != NULL) {
-            esp_mqtt5_client_delete_user_property(event->property->user_property);
-            event->property->user_property = NULL;
-        }
-#endif
         break;
     }
     case MQTT_EVENT_ERROR: {
@@ -407,9 +508,13 @@ static esp_err_t start_wifi_and_time(pccom_context_t *ctx)
             log_runtime_counters();
         }
         if (waited_ms >= PCCOM_NET_WAIT_TIMEOUT_MS) {
-            ESP_LOGE(TAG, "timeout chờ WiFi+SNTP sau %dms; dừng Network Manager",
+            ESP_LOGW(TAG,
+                     "timeout ch? WiFi+SNTP sau %dms; ti?p t?c retry ?? t? ph?c h?i cho demo",
                      waited_ms);
-            return ESP_ERR_TIMEOUT;
+            waited_ms = 0;
+            wifi_retry_at = PCCOM_WIFI_RETRY_MS;
+            sntp_retry_at = PCCOM_SNTP_RETRY_MS;
+            log_at = PCCOM_STATS_LOG_MS;
         }
     }
 }

@@ -1,9 +1,11 @@
-# W6 — Kiểm chứng host-side cho BH1750 + Hall/Reed (software-first)
+# W6/W7 — Kiểm chứng host-side: cảm biến, DIM và telemetry (software-first)
 
-Ngày: 2026-12-06. Phạm vi: **driver cảm biến, payload thật, test host và thiết bị
+Ngày: 2026-12-06, cập nhật 2026-12-12 (W7: DIM path + soak prep). Phạm vi:
+**driver cảm biến, parser/actuator DIM, payload thật, test host và thiết bị
 ảo — không cần bo**. Tài liệu này là bằng chứng phần mềm; **chưa phải nghiệm thu
-phần cứng**. Mọi hạng mục cần bo thật (Staging mTLS, cảm biến thật, soak heap,
-reconnect, LWT thật) giữ trạng thái **PENDING / NOT RUN** ở cuối.
+phần cứng**. Mọi hạng mục cần bo thật (Staging mTLS, cảm biến thật, PWM/relay
+thật, soak heap, reconnect, LWT thật, đo sáng) giữ trạng thái **PENDING / NOT
+RUN** ở cuối.
 
 Lý do chọn hướng software-first: máy hiện tại chỉ có `COM3`
 (`Intel(R) Active Management Technology - SOL`), không phải ESP32; chưa có bo,
@@ -21,28 +23,37 @@ Trong phạm vi:
 | Alert `VEHICLE_ENTER` / `VEHICLE_EXIT` đã ký HMAC | Xong (payload + verifier) |
 | Renderer không cấp phát heap, buffer tĩnh | Xong |
 | Thiết bị ảo replay enter → move → exit | Xong, test host |
+| Subscribe `commands/v1/.../dim`, verify HMAC rồi mới parse | Xong (compile + host test) |
+| Parser DIM: `action`, `requested_value` 0–100, `expires_at`, cửa sổ `ts_ms` ±30 s | Xong, test host |
+| Replay cache `command_id` (8 slot) cho QoS 1 redelivery | Xong, test host |
+| Publish `dim/result` `EXECUTED`/`REJECTED`/`EXPIRED` đã ký | Xong, test host |
+| Actuator LEDC PWM + relay, snapshot trạng thái commanded | Xong (compile + host test) |
+| Telemetry phân biệt commanded với measured | Xong, test host + schema |
 | Build `esp32_dev` | **SUCCESS** |
+| Build `esp32_secure` (compile-only) | **SUCCESS** |
 | Nghiệm thu trên bo thật | **PENDING** |
 
 Ngoài phạm vi (cần phê duyệt sau):
 
-- Điều khiển PWM/relay, subscribe `commands/v1/.../dim`, publish `dim/result`.
+- Đo sáng thật / readback quang để chứng minh “đèn sáng đúng”.
 - Port toàn bộ `SafetySupervisor` sang ESP-IDF.
 - Contract `events/v1` (đang chờ Tech Lead Hào chốt; tạm dùng `alerts/v1`).
+- Đệm offline 24 h trên bo (RFP OPS 02/AT 05) — hiện chỉ có queue RAM drop-oldest.
 
 ## 2. Kiến trúc đã giữ nguyên
 
 - Đúng **3 task ứng dụng**: `pccom-net` (Network Manager), `pccom-ingest`
   (Ingestion), `pccom-tele` (Telemetry). Không thêm task thứ tư; ISR chỉ đẩy
   edge vào `gpio_queue`, không xử lý nghiệp vụ.
-- **Network Manager là nơi duy nhất** gọi `esp_mqtt_client_publish()`.
-- Serialize bằng `snprintf` vào buffer tĩnh (`pccom_payload.c`); reject nếu
-  buffer không đủ chỗ thay vì cắt cụt rồi ký.
+- **Network Manager là nơi duy nhất** gọi `esp_mqtt_client_publish()`; cả
+  telemetry, alert và `dim/result` đều đi qua `pccom_network_enqueue()`.
+- Serialize bằng `snprintf` vào buffer tĩnh (`pccom_payload.c`,
+  `pccom_command.c`); reject nếu buffer không đủ chỗ thay vì cắt cụt rồi ký.
 - Không log/commit PEM, private key, WiFi password hay HMAC secret.
 - Không đệm offline: khi SNTP/MQTT chưa sẵn sàng, sự kiện bị bỏ và **không**
-  tiêu `event_seq`.
+  tiêu `event_seq`; queue publish chỉ là RAM (không phải đệm bền 24 h).
 
-Luồng W6:
+Luồng W6/W7:
 
 ```text
 Hall/Reed GPIO --ISR--> gpio_queue --> pccom-ingest (drain 50ms)
@@ -51,7 +62,16 @@ Hall/Reed GPIO --ISR--> gpio_queue --> pccom-ingest (drain 50ms)
                                         |-- render + HMAC --> q_publish --> pccom-net
 
 BH1750 (I2C) <-- pccom-ingest đọc mỗi 10s (telemetry) / retry 5s khi lỗi
+
+MQTT5 commands/v1/{site}/light/{id}/dim
+   --> verify HMAC (User Properties) --> parse/validate/replay
+   --> pccom_actuator_set (LEDC PWM + relay)
+   --> dim/result (EXECUTED/REJECTED/EXPIRED) đã ký --> q_publish --> pccom-net
 ```
+
+`dim/result` dùng `command_id` làm `correlation_id` để cloud khớp lệnh. Firmware
+chỉ báo **trạng thái đã ra lệnh** (`evidence_source=COMMANDED_PWM`); cloud không
+được suy ra “đèn sáng đúng” từ result này.
 
 ## 3. Cấu hình phần cứng mặc định
 
@@ -68,6 +88,8 @@ khác. Đây là **giá trị mặc định**, chưa đối chiếu sơ đồ đ
 | Mức tích cực | Active-low, pull-up nội |
 | Debounce | 40 ms |
 | `gpio_queue` | 16 phần tử |
+| PWM dimming | LEDC GPIO32, 5000 Hz, 10-bit |
+| Relay | GPIO23, active-high, bật khi `dimming_pct > 0` |
 | UART provisioning | GPIO16/17 (giữ nguyên, không dùng cho cảm biến) |
 
 GPIO34–39 được tránh vì không có pull-up nội. Nếu sơ đồ thật khác (số vị trí,
@@ -79,16 +101,27 @@ mức tích cực, chân), sửa các hằng số trên và chạy lại test ho
 | :-- | :-- |
 | `main/pccom_sensor_logic.h/.c` | Logic thuần: raw→lux, debounce, occupancy edge; không phụ thuộc ESP-IDF |
 | `main/pccom_sensors.h/.c` | I2C master + BH1750, GPIO ISR + queue, retry idempotent, health/invalid |
-| `main/pccom_payload.h/.c` | Renderer telemetry + vehicle alert, không heap, chống cắt cụt |
+| `main/pccom_payload.h/.c` | Renderer telemetry + vehicle alert, không heap, chống cắt cụt; telemetry mang trạng thái commanded |
+| `main/pccom_command.h/.c` | Parser JSON top-level (không heap), validate DIM, replay cache 8 slot, renderer `dim/result` |
+| `main/pccom_actuator.h/.c` | State máy thuần: `dimming_pct`, `relay_on`, `valid` — test host được |
+| `main/pccom_actuator_esp.h/.c` | Glue ESP-IDF: LEDC PWM GPIO32, relay GPIO23, critical section |
+| `main/pccom_reserved.h/.c` | Verify HMAC trước parse → validate → actuate → publish result |
+| `main/pccom_security.h/.c` | `pccom_sign_message_n()` + verify constant-time cho payload không NUL |
 | `main/pccom_nvs.h/.c` | `pccom_nvs_next_event_sequence()` dùng key `event_seq` riêng |
-| `main/pccom_telemetry.c` | Bỏ ADC lux proxy; drain GPIO 50ms; đọc BH1750 10s; telemetry `sensors`; alert đã ký; drop-oldest |
-| `main/main.c` | Tạo `gpio_queue`, gọi `pccom_sensors_init()`, stack ingestion 8192, vẫn đúng 3 task |
-| `main/pccom_config.h` | Hằng số W6, `pccom_gpio_event_t`, `ctx.gpio_queue` |
-| `main/CMakeLists.txt` | Khai báo 3 source mới (PlatformIO không tự compile file không liệt kê) |
+| `main/pccom_telemetry.c` | Drain GPIO 50ms; BH1750 10s; snapshot actuator; telemetry `sensors`; alert đã ký; drop-oldest |
+| `main/pccom_network.c` | Subscribe DIM sau CONNECT, đọc User Properties, `pccom_network_enqueue()` |
+| `main/main.c` | Tạo `gpio_queue`, init cảm biến + actuator, stack ingestion 8192, đúng 3 task |
+| `main/pccom_config.h` | Hằng số W6/W7, `pccom_gpio_event_t`, `ctx.gpio_queue`, chân PWM/relay |
+| `main/CMakeLists.txt` | Khai báo source mới (PlatformIO không tự compile file không liệt kê) |
 | `tests/cpp/test_sensor_logic.cpp` | Vector lux/debounce/enter–move–exit |
+| `tests/cpp/test_dim_command.cpp` | Vector parse/validate/replay/result/actuator |
+| `tests/cpp/dim_parse_cli.c` | CLI nhỏ để test packet cloud → parser firmware |
 | `tests/cpp/payload_harness.c` | Harness render telemetry/alert cho test Python |
 | `tests/cpp/w6_virtual_device.c` | Thiết bị ảo phát edge tổng hợp và render alert |
 | `tests/test_sensor_logic_host.py` | Compile + chạy vector logic trên host |
+| `tests/test_dim_command_host.py` | Compile + chạy vector DIM/actuator trên host |
+| `tests/test_dim_command_contract.py` | Packet thật của outbox → parser firmware, verify HMAC |
+| `tests/test_dim_telemetry_quality.py` | `dimming_pct` commanded không bị đổi thành measured |
 | `tests/test_firmware_payload_host.py` | Parse payload, kiểm HMAC/schema/event_seq, reject buffer nhỏ, CLI không lộ secret |
 | `tests/test_w6_virtual_device.py` | Replay enter → move → exit, chỉ enter/exit thành alert |
 | `tools/verify_firmware_alert.py` | Kiểm chứng alert capture thật: HMAC/topic/schema/`event_seq` |
@@ -105,16 +138,22 @@ mức tích cực, chân), sửa các hằng số trên và chạy lại test ho
 
 ### 5.1 Telemetry
 
-Giữ Annex C, thêm object top-level `sensors` (schema cho phép thuộc tính thừa,
-`tools/verify_firmware_telemetry.py` bỏ qua field lạ):
+Giữ Annex C, thêm object top-level `sensors` và trạng thái actuator commanded
+(`metrics.dimming_pct`, `metrics.is_on`, `brightness_pct`, `relay_state`,
+`state_source`). Schema `docs/data_contracts/schemas.json` đã khai báo các field
+này; chúng **không** phải số đo quang.
 
 ```json
-{"schema_version":"1.0.0","message_id":"11111111-1111-4111-8111-111111111111","asset_id":"LGT_NODE_001","sequence":7,"source_time":1794660440,"metrics":{"power_w":48.10,"energy_wh":125.47,"voltage_v":220.10,"current_a":0.218,"power_factor":0.95,"temperature_c":47.00,"ambient_lux":123.4},"sensors":{"occupancy":true,"positions_mask":1,"position":1,"lux":123.4,"lux_valid":true,"bh1750_ok":true},"brightness_pct":50,"relay_state":true,"quality":"GOOD"}
+{"schema_version":"1.0.0","message_id":"11111111-1111-4111-8111-111111111111","asset_id":"LGT_NODE_001","sequence":7,"source_time":1794660440,"metrics":{"power_w":48.10,"energy_wh":125.47,"voltage_v":220.10,"current_a":0.218,"power_factor":0.95,"temperature_c":47.00,"ambient_lux":123.4,"dimming_pct":{"value":65,"unit":"%","quality":"estimated","evidence":"commanded"},"is_on":{"value":true,"unit":"1","quality":"estimated","evidence":"commanded"}},"sensors":{"occupancy":true,"positions_mask":1,"position":1,"lux":123.4,"lux_valid":true,"bh1750_ok":true},"brightness_pct":65,"relay_state":true,"state_source":"commanded","quality":"GOOD"}
 ```
 
 - `quality=DEGRADED` khi lux không hợp lệ hoặc BH1750 lỗi; **giữ lux hợp lệ
   cuối** trong `metrics.ambient_lux` và `sensors.lux`, không ghi 0 giả.
 - `position` là vị trí active thấp nhất (1-based), `0` khi trống.
+- `metrics.dimming_pct`/`metrics.is_on` luôn `quality=estimated`,
+  `evidence=commanded`; `brightness_pct`/`relay_state` là shortcut của cùng
+  trạng thái. Ingestion ưu tiên object `metrics` nên top-level không thể ghi đè
+  thành `measured`.
 
 ### 5.2 Vehicle alert
 
@@ -140,6 +179,32 @@ Quy tắc:
 - Alert bị bỏ khi chưa sẵn sàng thời gian/MQTT và **không** tăng `event_seq`.
 - Queue `q_publish` (len 8) drop-oldest: nếu overflow có thể mất một alert;
   `event_seq` vẫn tăng nên verifier sẽ thấy gap — cần theo dõi khi soak.
+
+### 5.3 DIM command và `dim/result`
+
+Cloud publish `commands/v1/{site}/light/{id}/dim`, QoS 1, MQTT 5 User
+Properties `correlation_id`, `ts_ms`, `signature`. Payload do
+`staging_api.dispatcher.command_packet` sinh:
+
+```json
+{"command_id":"ca1e1d49-fda1-4894-b98e-cb09353d5f79","actor":"<user_id>","action":"DIM","requested_value":65,"expires_at":1794660501}
+```
+
+Firmware xử lý theo thứ tự **verify HMAC → parse → validate replay/expiry →
+actuate → publish result**. Sai chữ ký hoặc trùng `command_id` bị bỏ im lặng
+(không sinh phản hồi mới); lệnh sai/hết hạn vẫn nhận result đã ký.
+
+```json
+{"command_id":"ca1e1d49-fda1-4894-b98e-cb09353d5f79","asset_id":"LGT_NODE_001","device_time":1794660441,"status":"EXECUTED","reason":"DIM applied (commanded state)","observed_value":65,"evidence_source":"COMMANDED_PWM"}
+```
+
+Quy tắc:
+
+- `requested_value` nguyên 0–100; ngoài khoảng/thiếu field → `REJECTED`.
+- `expires_at` là epoch giây; `ts_ms` phải trong ±30 s so với đồng hồ bo.
+- `status` viết hoa ở firmware; dispatcher hạ chữ thường khi lưu.
+- `evidence_source=COMMANDED_PWM` chỉ chứng minh **firmware đã ra lệnh**, không
+  chứng minh đèn sáng. Đây là lớp bằng chứng 1/3 của RFP (ack ứng dụng).
 
 ## 6. Bằng chứng kiểm chứng host-side
 

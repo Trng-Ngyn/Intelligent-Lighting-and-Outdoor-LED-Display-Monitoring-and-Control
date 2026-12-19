@@ -255,48 +255,87 @@ void pccom_sensors_read_lux(pccom_sensor_state_t *state, uint32_t now_ms)
     state->lux_valid = true;
 }
 
-bool pccom_sensors_drain_gpio(pccom_sensor_state_t *state, uint32_t now_ms,
-                              pccom_vehicle_event_t *event)
+bool pccom_sensors_poll_gpio(pccom_sensor_state_t *state, uint32_t now_ms,
+                             pccom_vehicle_event_t *event)
 {
-    if (state == NULL || event == NULL || s_gpio_queue == NULL) {
+    if (state == NULL || event == NULL) {
         return false;
     }
 
-    pccom_gpio_event_t gpio_event;
-    while (xQueueReceive(s_gpio_queue, &gpio_event, 0) == pdTRUE) {
-        if (gpio_event.position >= PCCOM_VEHICLE_POSITION_COUNT) {
-            continue;
-        }
-
-        bool changed = false;
-        (void)pccom_debounce_update(&state->debounce[gpio_event.position],
-                                    gpio_event.level == PCCOM_VEHICLE_ACTIVE_LEVEL,
-                                    gpio_event.tick_ms,
-                                    PCCOM_VEHICLE_DEBOUNCE_MS, &changed);
-        if (!changed) {
-            continue;
-        }
-
-        uint8_t mask = 0;
-        for (uint32_t i = 0; i < PCCOM_VEHICLE_POSITION_COUNT; ++i) {
-            if (state->debounce[i].stable_active) {
-                mask = (uint8_t)(mask | (1u << i));
+    /* Drain queued ISR edges first. They carry the precise edge timestamp, but
+     * they are only samples of raw level; promotion still happens below. */
+    if (s_gpio_queue != NULL) {
+        pccom_gpio_event_t gpio_event;
+        while (xQueueReceive(s_gpio_queue, &gpio_event, 0) == pdTRUE) {
+            if (gpio_event.position >= PCCOM_VEHICLE_POSITION_COUNT ||
+                !s_gpio_ready[gpio_event.position]) {
+                continue;
             }
+            bool ignored = false;
+            (void)pccom_debounce_update(
+                &state->debounce[gpio_event.position],
+                gpio_event.level == PCCOM_VEHICLE_ACTIVE_LEVEL,
+                gpio_event.tick_ms, PCCOM_VEHICLE_DEBOUNCE_MS, &ignored);
         }
+    }
 
-        const pccom_vehicle_event_t transition =
-            pccom_occupancy_update(&state->occupancy, mask);
-        if (transition == PCCOM_VEHICLE_EVENT_NONE) {
+    /* Sample every configured pin. This is what promotes a level that changed
+     * once and stayed there, and it also recovers from a dropped ISR edge. */
+    bool changed = false;
+    for (uint32_t i = 0; i < PCCOM_VEHICLE_POSITION_COUNT; ++i) {
+        if (!s_gpio_ready[i]) {
             continue;
         }
-
-        state->enter_count = state->occupancy.enter_count;
-        state->exit_count = state->occupancy.exit_count;
-        state->last_event_ms = now_ms;
-        *event = transition;
-        return true;
+        const int level = gpio_get_level((gpio_num_t)s_position_gpio[i]);
+        bool position_changed = false;
+        (void)pccom_debounce_update(
+            &state->debounce[i], level == PCCOM_VEHICLE_ACTIVE_LEVEL, now_ms,
+            PCCOM_VEHICLE_DEBOUNCE_MS, &position_changed);
+        changed = changed || position_changed;
     }
-    return false;
+
+    /* Also tick positions whose pin failed to initialize so a config/test
+     * state does not stay stuck in a candidate level. */
+    for (uint32_t i = 0; i < PCCOM_VEHICLE_POSITION_COUNT; ++i) {
+        if (s_gpio_ready[i]) {
+            continue;
+        }
+        const bool before = state->debounce[i].stable_active;
+        (void)pccom_debounce_tick(&state->debounce[i], now_ms,
+                                  PCCOM_VEHICLE_DEBOUNCE_MS);
+        if (state->debounce[i].stable_active != before) {
+            changed = true;
+        }
+    }
+
+    if (!changed) {
+        return false;
+    }
+
+    uint8_t mask = 0;
+    for (uint32_t i = 0; i < PCCOM_VEHICLE_POSITION_COUNT; ++i) {
+        if (state->debounce[i].stable_active) {
+            mask = (uint8_t)(mask | (1u << i));
+        }
+    }
+
+    const pccom_vehicle_event_t transition =
+        pccom_occupancy_update(&state->occupancy, mask);
+    if (transition == PCCOM_VEHICLE_EVENT_NONE) {
+        return false;
+    }
+
+    state->enter_count = state->occupancy.enter_count;
+    state->exit_count = state->occupancy.exit_count;
+    state->last_event_ms = now_ms;
+    *event = transition;
+    return true;
+}
+
+bool pccom_sensors_drain_gpio(pccom_sensor_state_t *state, uint32_t now_ms,
+                              pccom_vehicle_event_t *event)
+{
+    return pccom_sensors_poll_gpio(state, now_ms, event);
 }
 
 const char *pccom_vehicle_event_name(pccom_vehicle_event_t event)
