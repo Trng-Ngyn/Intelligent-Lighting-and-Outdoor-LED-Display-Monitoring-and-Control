@@ -33,10 +33,10 @@
 // ==========================================
 // 3. HARDWARE PINOUT MAPPING
 // ==========================================
-#define PIN_PWM_DIMMING    18   // Điều khiển Dimming đèn LED (0 - 100%)
+#define PIN_PWM_DIMMING    18   // PWM logic 3.3V -> PWM-to-0-10V converter
 #define PIN_RELAY_POWER    23   // Rơ-le cắt nguồn an toàn độc lập
 #define PIN_STATUS_LED     2    // Đèn LED báo trạng thái mạng / lỗi
-#define PIN_TEMP_SENSOR    4    // Cảm biến nhiệt độ (DHT22 / DS18B20)
+#define PIN_TEMP_SENSOR    35   // ADC1: NTC analog (mạch phân áp; phải cấu hình đúng thông số NTC)
 #define PIN_LDR_LUX        34   // Cảm biến quang trở Analog (Hoặc I2C BH1750 SDA 21, SCL 22)
 
 // ==========================================
@@ -44,8 +44,30 @@
 // ==========================================
 #define TELEMETRY_INTERVAL_MS   60000UL  // 60s chu kỳ gửi telemetry
 #define HEARTBEAT_INTERVAL_MS   30000UL  // 30s gửi nhịp tim sống
-#define OFFLINE_FALLBACK_SEC    180      // 180s mất mạng -> chuyển fallback nội bộ
-#define MAX_TEMPERATURE_DERATE  75.0f    // 75°C tự động giảm công suất bảo vệ
-#define MAX_TEMPERATURE_CUTOFF  85.0f    // 85°C ngắt rơ-le khẩn cấp
+#define OFFLINE_FALLBACK_SEC    300      // 300s (5 phút) mất MQTT -> chuyển fallback nội bộ
+#define MAX_TEMPERATURE_DERATE  75.0f    // Trên 75°C giảm công suất theo hệ số 0.8
+#define MAX_TEMPERATURE_CUTOFF  90.0f    // Trên 90°C ngắt rơ-le khẩn cấp
+
+// ==========================================
+// 5. OUTPUT / SENSOR CONFIGURATION
+// ==========================================
+#define LIGHTING_OUTPUT_BACKEND_PWM_0_10V  1
+#define LIGHTING_OUTPUT_BACKEND_DALI       2
+// Chọn PWM-to-0-10V làm backend mặc định khi chưa xác nhận module DALI cụ thể.
+#define LIGHTING_OUTPUT_BACKEND           LIGHTING_OUTPUT_BACKEND_PWM_0_10V
+#define PWM_OUTPUT_FREQUENCY_HZ            5000UL
+#define PWM_OUTPUT_RESOLUTION_BITS         12
+#define PWM_OUTPUT_CHANNEL                 0
+#define RELAY_ACTIVE_LEVEL                 HIGH
+#define RELAY_INACTIVE_LEVEL               LOW
+
+// NTC mặc định minh họa: 10kΩ @25°C, Beta 3950, điện trở cố định 10kΩ.
+// Chỉ bật sau khi xác nhận đúng datasheet và topology mạch phân áp.
+#define NTC_SENSOR_CONFIGURED              0
+#define NTC_FIXED_RESISTOR_OHMS             10000.0f
+#define NTC_R25_OHMS                        10000.0f
+#define NTC_BETA_KELVIN                     3950.0f
+#define NTC_TO_GROUND                       1
+#define NTC_VREF_VOLTS                      3.3f
 
 #endif // CONFIG_H

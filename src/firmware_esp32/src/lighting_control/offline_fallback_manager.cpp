@@ -1,4 +1,5 @@
 #include "lighting_control/offline_fallback_manager.h"
+#include <math.h>
 namespace lighting {
 OfflineFallbackManager::OfflineFallbackManager(uint32_t timeout_ms, float dark_lux,
                                                float bright_lux, uint32_t stable_ms)
