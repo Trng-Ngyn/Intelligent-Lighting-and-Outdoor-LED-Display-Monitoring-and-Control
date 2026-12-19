@@ -1,0 +1,46 @@
+===== W8 OPERATIONAL READINESS =====
+2026-12-16T09:44:11+00:00
+===== SYSTEMD SERVICES =====
+docker.service
+enabled
+active
+pccom-staging.service
+enabled
+active
+pccom-uptime.timer
+enabled
+active
+pccom-w8-backup.timer
+enabled
+active
+===== SCHEDULED TIMERS =====
+NEXT                            LEFT LAST                        PASSED UNIT                  ACTIVATES
+Wed 2026-12-16 09:45:10 UTC      58s Wed 2026-12-16 09:44:10 UTC 1s ago pccom-uptime.timer    pccom-uptime.service
+Wed 2026-12-16 12:00:00 UTC 2h 15min -                                - pccom-w8-backup.timer pccom-w8-backup.service
+
+2 timers listed.
+===== UPTIME SUMMARY =====
+Total: 8231
+PASS: 8230
+FAIL: 1
+Sample pass rate: 99.9879%
+===== HOST RESOURCES =====
+ 09:44:11 up 5 days, 19:31,  1 user,  load average: 0.17, 0.25, 0.32
+               total        used        free      shared  buff/cache   available
+Mem:           3.8Gi       1.6Gi       143Mi        58Mi       2.4Gi       2.2Gi
+Swap:             0B          0B          0B
+Filesystem      Size  Used Avail Use% Mounted on
+/dev/root        61G   17G   45G  28% /
+===== REBOOT REQUIREMENT =====
+REBOOT REQUIRED - Schedule maintenance
+===== LATEST HEALTH =====
+2026-12-16T09:35:01+00:00 | Containers=15/15 | Unhealthy=0 | HTTPS=ok | PASS
+2026-12-16T09:36:02+00:00 | Containers=15/15 | Unhealthy=0 | HTTPS=ok | PASS
+2026-12-16T09:37:03+00:00 | Containers=15/15 | Unhealthy=0 | HTTPS=ok | PASS
+2026-12-16T09:38:04+00:00 | Containers=15/15 | Unhealthy=0 | HTTPS=ok | PASS
+2026-12-16T09:39:05+00:00 | Containers=15/15 | Unhealthy=0 | HTTPS=ok | PASS
+2026-12-16T09:40:06+00:00 | Containers=15/15 | Unhealthy=0 | HTTPS=ok | PASS
+2026-12-16T09:41:07+00:00 | Containers=15/15 | Unhealthy=0 | HTTPS=ok | PASS
+2026-12-16T09:42:08+00:00 | Containers=15/15 | Unhealthy=0 | HTTPS=ok | PASS
+2026-12-16T09:43:09+00:00 | Containers=15/15 | Unhealthy=0 | HTTPS=ok | PASS
+2026-12-16T09:44:10+00:00 | Containers=15/15 | Unhealthy=0 | HTTPS=ok | PASS

@@ -1,0 +1,10 @@
+PASS | adaptive | isolated configuration
+PASS | api | isolated configuration
+PASS | ingestion | isolated configuration
+PASS | migrate | isolated configuration
+PASS | mosquitto | isolated configuration
+PASS | timescaledb | isolated configuration
+Active services: 6
+Published ports: NONE
+External volumes: NONE
+IOT ISOLATION VALIDATION: PASS

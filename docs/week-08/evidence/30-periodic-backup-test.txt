@@ -1,0 +1,62 @@
+Dec 16 09:42:00 pccom-staging-w7 systemd[1]: Starting pccom-w8-backup.service - PCCOM W8 Staging Periodic Backup...
+Dec 16 09:42:00 pccom-staging-w7 pccom-w8-periodic-backup[3861007]: ===== PERIODIC BACKUP START =====
+Dec 16 09:42:00 pccom-staging-w7 pccom-w8-periodic-backup[3861010]: 2026-12-16T09:42:00+00:00
+Dec 16 09:42:00 pccom-staging-w7 pccom-w8-periodic-backup[3861007]: ===== DISK PREFLIGHT =====
+Dec 16 09:42:00 pccom-staging-w7 pccom-w8-periodic-backup[3861011]: Filesystem      Size  Used Avail Use% Mounted on
+Dec 16 09:42:00 pccom-staging-w7 pccom-w8-periodic-backup[3861011]: /dev/root        61G   17G   45G  28% /
+Dec 16 09:42:00 pccom-staging-w7 pccom-w8-periodic-backup[3861007]: ===== DATABASE BACKUP =====
+Dec 16 09:42:00 pccom-staging-w7 pccom-w8-periodic-backup[3861032]: pg_dump: warning: there are circular foreign-key constraints on this table:
+Dec 16 09:42:00 pccom-staging-w7 pccom-w8-periodic-backup[3861032]: pg_dump: detail: continuous_agg
+Dec 16 09:42:00 pccom-staging-w7 pccom-w8-periodic-backup[3861032]: pg_dump: hint: You might not be able to restore the dump without using --disable-triggers or temporarily dropping the constraints.
+Dec 16 09:42:00 pccom-staging-w7 pccom-w8-periodic-backup[3861032]: pg_dump: hint: Consider using a full dump instead of a --data-only dump to avoid this problem.
+Dec 16 09:42:00 pccom-staging-w7 pccom-w8-periodic-backup[3861007]: DATABASE BACKUP: PASS
+Dec 16 09:42:00 pccom-staging-w7 pccom-w8-periodic-backup[3861007]: ===== DATABASE ROLES =====
+Dec 16 09:42:00 pccom-staging-w7 pccom-w8-periodic-backup[3861007]: DATABASE ROLES BACKUP: PASS
+Dec 16 09:42:00 pccom-staging-w7 pccom-w8-periodic-backup[3861007]: ===== SOURCE AND RUNTIME =====
+Dec 16 09:42:01 pccom-staging-w7 pccom-w8-periodic-backup[3861007]: SOURCE RUNTIME BACKUP: PASS
+Dec 16 09:42:01 pccom-staging-w7 pccom-w8-periodic-backup[3861007]: ===== LED MEDIA =====
+Dec 16 09:42:01 pccom-staging-w7 pccom-w8-periodic-backup[3861007]: LED MEDIA BACKUP: PASS
+Dec 16 09:42:01 pccom-staging-w7 pccom-w8-periodic-backup[3861007]: ===== IMAGE INVENTORY =====
+Dec 16 09:42:01 pccom-staging-w7 pccom-w8-periodic-backup[3861007]: ===== BACKUP INTEGRITY =====
+Dec 16 09:42:01 pccom-staging-w7 pccom-w8-periodic-backup[3861275]: ./backup-completed.txt: OK
+Dec 16 09:42:01 pccom-staging-w7 pccom-w8-periodic-backup[3861275]: ./database-backup-end.txt: OK
+Dec 16 09:42:01 pccom-staging-w7 pccom-w8-periodic-backup[3861275]: ./database-backup-start.txt: OK
+Dec 16 09:42:01 pccom-staging-w7 pccom-w8-periodic-backup[3861275]: ./database-globals.sql: OK
+Dec 16 09:42:01 pccom-staging-w7 pccom-w8-periodic-backup[3861275]: ./database-restore-list.txt: OK
+Dec 16 09:42:01 pccom-staging-w7 pccom-w8-periodic-backup[3861275]: ./image-inventory.txt: OK
+Dec 16 09:42:01 pccom-staging-w7 pccom-w8-periodic-backup[3861275]: ./led-media.tar.gz: OK
+Dec 16 09:42:01 pccom-staging-w7 pccom-w8-periodic-backup[3861275]: ./pccom_staging.dump: OK
+Dec 16 09:42:01 pccom-staging-w7 pccom-w8-periodic-backup[3861275]: ./source-runtime.tar.gz: OK
+Dec 16 09:42:01 pccom-staging-w7 pccom-w8-periodic-backup[3861007]: ===== BACKUP SUMMARY =====
+Dec 16 09:42:01 pccom-staging-w7 pccom-w8-periodic-backup[3861278]: 2026-12-16T09:42:01+00:00
+Dec 16 09:42:01 pccom-staging-w7 pccom-w8-periodic-backup[3861279]: 4.5M        /var/backups/pccom-w8/20261216-094200
+Dec 16 09:42:01 pccom-staging-w7 pccom-w8-periodic-backup[3861007]: Backup directory: /var/backups/pccom-w8/20261216-094200
+Dec 16 09:42:01 pccom-staging-w7 pccom-w8-periodic-backup[3861007]: PERIODIC BACKUP: PASS
+Dec 16 09:42:01 pccom-staging-w7 systemd[1]: pccom-w8-backup.service: Deactivated successfully.
+Dec 16 09:42:01 pccom-staging-w7 systemd[1]: Finished pccom-w8-backup.service - PCCOM W8 Staging Periodic Backup.
+Dec 16 09:42:01 pccom-staging-w7 systemd[1]: pccom-w8-backup.service: Consumed 1.143s CPU time.
+===== SERVICE RESULT =====
+Result=success
+ExecMainStatus=0
+===== LATEST BACKUP =====
+total 4.5M
+-rw------- 1 root root  808 Dec 16 09:42 SHA256SUMS
+-rw------- 1 root root   26 Dec 16 09:42 backup-completed.txt
+-rw------- 1 root root   26 Dec 16 09:42 database-backup-end.txt
+-rw------- 1 root root   26 Dec 16 09:42 database-backup-start.txt
+-rw------- 1 root root 1.5K Dec 16 09:42 database-globals.sql
+-rw------- 1 root root  20K Dec 16 09:42 database-restore-list.txt
+-rw------- 1 root root 2.1K Dec 16 09:42 image-inventory.txt
+-rw------- 1 root root  110 Dec 16 09:42 led-media.tar.gz
+-rw------- 1 root root 123K Dec 16 09:42 pccom_staging.dump
+-rw------- 1 root root 4.3M Dec 16 09:42 source-runtime.tar.gz
+./backup-completed.txt: OK
+./database-backup-end.txt: OK
+./database-backup-start.txt: OK
+./database-globals.sql: OK
+./database-restore-list.txt: OK
+./image-inventory.txt: OK
+./led-media.tar.gz: OK
+./pccom_staging.dump: OK
+./source-runtime.tar.gz: OK
+PERIODIC BACKUP VERIFICATION: PASS

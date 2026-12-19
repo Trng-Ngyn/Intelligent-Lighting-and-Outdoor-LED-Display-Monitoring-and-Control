@@ -1,0 +1,101 @@
+===== PREFLIGHT =====
+2026-12-16T10:27:22+00:00
+               total        used        free      shared  buff/cache   available
+Mem:           3.8Gi       1.6Gi       429Mi        58Mi       2.1Gi       2.2Gi
+Swap:             0B          0B          0B
+PASS | adaptive | isolated configuration
+PASS | api | isolated configuration
+PASS | ingestion | isolated configuration
+PASS | migrate | isolated configuration
+PASS | mosquitto | isolated configuration
+PASS | timescaledb | isolated configuration
+Active services: 6
+Published ports: NONE
+External volumes: NONE
+IOT ISOLATION VALIDATION: PASS
+===== START ISOLATED IOT STACK =====
+ Container pccom-w8-iot-drill-mosquitto-1 Starting 
+ Container pccom-w8-iot-drill-timescaledb-1 Starting 
+ Container pccom-w8-iot-drill-mosquitto-1 Started 
+ Container pccom-w8-iot-drill-mosquitto-1 Waiting 
+ Container pccom-w8-iot-drill-timescaledb-1 Started 
+ Container pccom-w8-iot-drill-timescaledb-1 Waiting 
+ Container pccom-w8-iot-drill-timescaledb-1 Healthy 
+ Container pccom-w8-iot-drill-migrate-1 Starting 
+ Container pccom-w8-iot-drill-migrate-1 Started 
+ Container pccom-w8-iot-drill-migrate-1 Waiting 
+ Container pccom-w8-iot-drill-migrate-1 Exited 
+ Container pccom-w8-iot-drill-mosquitto-1 Healthy 
+ Container pccom-w8-iot-drill-adaptive-1 Starting 
+ Container pccom-w8-iot-drill-api-1 Starting 
+ Container pccom-w8-iot-drill-ingestion-1 Starting 
+ Container pccom-w8-iot-drill-adaptive-1 Started 
+ Container pccom-w8-iot-drill-api-1 Started 
+ Container pccom-w8-iot-drill-ingestion-1 Started 
+ Container pccom-w8-iot-drill-adaptive-1 Waiting 
+ Container pccom-w8-iot-drill-api-1 Waiting 
+ Container pccom-w8-iot-drill-migrate-1 Waiting 
+ Container pccom-w8-iot-drill-ingestion-1 Waiting 
+ Container pccom-w8-iot-drill-timescaledb-1 Waiting 
+ Container pccom-w8-iot-drill-mosquitto-1 Waiting 
+ Container pccom-w8-iot-drill-migrate-1 Exited 
+ Container pccom-w8-iot-drill-adaptive-1 Healthy 
+ Container pccom-w8-iot-drill-mosquitto-1 Healthy 
+ Container pccom-w8-iot-drill-timescaledb-1 Healthy 
+ Container pccom-w8-iot-drill-ingestion-1 Healthy 
+ Container pccom-w8-iot-drill-api-1 Healthy 
+===== CHECK DEVICE TEST INPUTS =====
+===== MQTT AND ADAPTIVE TEST =====
+===== MQTT5 MUTUAL TLS =====
+DEVICE MTLS CONNECTION: PASS
+DEVICE DIM SUBSCRIPTION: PASS
+===== ACL NEGATIVE TEST =====
+PUBACK: 135
+UNAUTHORIZED DEVICE PUBLISH DENIED: PASS
+===== VEHICLE ENTER =====
+PUBACK: 0
+SIGNED DIM 100%: PASS | Simulated latency: 42.81 ms
+===== INVALID HMAC =====
+PUBACK: 0
+INVALID HMAC REJECTED: PASS
+===== VEHICLE EXIT =====
+PUBACK: 0
+SIGNED DIM 0%: PASS | Simulated latency: 2.88 ms
+===== REPLAY TEST =====
+PUBACK: 0
+REPLAY REJECTED: PASS
+ADAPTIVE MQTT E2E: PASS
+===== ADAPTIVE CONTROLLER LOG =====
+adaptive-1  | 2026-12-16 10:11:03,371 INFO adaptive adaptive controller connected; policy enter=100% exit=0%
+adaptive-1  | 2026-12-16 10:11:03,376 INFO adaptive adaptive controller subscribed to alerts/v1/+/+/+
+adaptive-1  | 2026-12-16 10:19:25,889 INFO adaptive adaptive controller connected; policy enter=100% exit=0%
+adaptive-1  | 2026-12-16 10:19:25,931 INFO adaptive adaptive controller subscribed to alerts/v1/+/+/+
+adaptive-1  | 2026-12-16 10:24:20,186 INFO adaptive adaptive controller connected; policy enter=100% exit=0%
+adaptive-1  | 2026-12-16 10:24:20,226 INFO adaptive adaptive controller subscribed to alerts/v1/+/+/+
+adaptive-1  | 2026-12-16 10:27:36,108 INFO adaptive adaptive controller connected; policy enter=100% exit=0%
+adaptive-1  | 2026-12-16 10:27:36,150 INFO adaptive adaptive controller subscribed to alerts/v1/+/+/+
+adaptive-1  | 2026-12-16 10:27:47,683 INFO adaptive adaptive VEHICLE_ENTER SITE_01/LGT_NODE_004 -> DIM 100% event_seq=1
+adaptive-1  | 2026-12-16 10:27:47,724 WARNING adaptive rejected alert (SignatureError)
+adaptive-1  | 2026-12-16 10:27:50,728 INFO adaptive adaptive VEHICLE_EXIT SITE_01/LGT_NODE_004 -> DIM 0% event_seq=2
+adaptive-1  | 2026-12-16 10:27:50,770 WARNING adaptive rejected alert (ReplayError)
+===== STOP ISOLATED STACK =====
+ Container pccom-w8-iot-drill-api-1 Stopping 
+ Container pccom-w8-iot-drill-ingestion-1 Stopping 
+ Container pccom-w8-iot-drill-adaptive-1 Stopping 
+ Container pccom-w8-iot-drill-adaptive-1 Stopped 
+ Container pccom-w8-iot-drill-ingestion-1 Stopped 
+ Container pccom-w8-iot-drill-api-1 Stopped 
+ Container pccom-w8-iot-drill-migrate-1 Stopping 
+ Container pccom-w8-iot-drill-mosquitto-1 Stopping 
+ Container pccom-w8-iot-drill-migrate-1 Stopped 
+ Container pccom-w8-iot-drill-timescaledb-1 Stopping 
+ Container pccom-w8-iot-drill-mosquitto-1 Stopped 
+ Container pccom-w8-iot-drill-timescaledb-1 Stopped 
+===== LIVE STAGING PROTECTION =====
+LIVE REGISTRY UNCHANGED: PASS
+2026-12-16T10:23:48+00:00 | Containers=15/15 | Unhealthy=0 | HTTPS=ok | PASS
+2026-12-16T10:24:49+00:00 | Containers=15/15 | Unhealthy=0 | HTTPS=ok | PASS
+2026-12-16T10:25:50+00:00 | Containers=15/15 | Unhealthy=0 | HTTPS=ok | PASS
+2026-12-16T10:26:51+00:00 | Containers=15/15 | Unhealthy=0 | HTTPS=ok | PASS
+2026-12-16T10:27:52+00:00 | Containers=15/15 | Unhealthy=0 | HTTPS=ok | PASS
+IOT MQTT ADAPTIVE DRILL: PASS

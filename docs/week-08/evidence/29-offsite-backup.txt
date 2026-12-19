@@ -1,0 +1,19 @@
+Task: SCRUM-56
+Release: 20261216-r1
+Date: 2026-12-16
+
+Encryption: AES-256 GPG
+Source backup integrity: PASS
+SCP transfer: 100%
+Transfer size: 1727 MB
+Transfer duration: 315 seconds
+Transfer speed: 5.5 MB/s
+Destination checksum: PASS
+Archive decryption and tar listing: PASS
+File permissions: 600
+
+Offsite backup verification: PASS
+
+Scope: Manual encrypted backup outside Azure VM.
+Full recovery on a replacement VM: Not yet tested.
+Automated offsite replication: Not configured.

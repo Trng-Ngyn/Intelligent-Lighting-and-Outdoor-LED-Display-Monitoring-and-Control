@@ -1,0 +1,25 @@
+a47f274e8373e723a6ab6315b16b2de7acf21dd6e18ff4d5d9292839171b5981
+===== CHECK CANDIDATE METRICS =====
+RemoteDisconnected Remote end closed connection without response
+Attempt: 2
+container_cpu_usage_seconds_total 15 / 15
+container_memory_working_set_bytes 15 / 15
+
+===== MONITORED CONTAINERS =====
+PASS | pccom-staging-adaptive-1
+PASS | pccom-staging-ai-inference-1
+PASS | pccom-staging-ai-telemetry-adapter-1
+PASS | pccom-staging-alloy-1
+PASS | pccom-staging-api-1
+PASS | pccom-staging-cadvisor-1
+PASS | pccom-staging-grafana-1
+PASS | pccom-staging-ingestion-1
+PASS | pccom-staging-loki-1
+PASS | pccom-staging-mosquitto-1
+PASS | pccom-staging-portainer-1
+PASS | pccom-staging-prometheus-1
+PASS | pccom-staging-socket-proxy-1
+PASS | pccom-staging-timescaledb-1
+PASS | pccom-staging-web-1
+CADVISOR CANDIDATE METRICS: PASS
+pccom-w8-cadvisor-check

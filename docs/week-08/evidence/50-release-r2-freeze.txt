@@ -1,0 +1,23 @@
+COMPOSE CHANGE VALIDATION: PASS
+PASS | web | pccom-w8-baseline/web:20261217-r2
+PASS | api | pccom-w8-baseline/api:20261217-r2
+PASS | ai-telemetry-adapter | pccom-w8-baseline/ai-telemetry-adapter:20261217-r2
+PASS | ingestion | pccom-w8-baseline/ingestion:20261217-r2
+PASS | adaptive | pccom-w8-baseline/adaptive:20261217-r2
+PASS | migrate | pccom-w8-baseline/migrate:20261217-r2
+PASS | mosquitto | pccom-w8-baseline/mosquitto:20261217-r2
+PASS | socket-proxy | pccom-w8-baseline/socket-proxy:20261217-r2
+PASS | alloy | pccom-w8-baseline/alloy:20261217-r2
+PASS | timescaledb | pccom-w8-baseline/timescaledb:20261217-r2
+PASS | prometheus | pccom-w8-baseline/prometheus:20261217-r2
+PASS | ai-inference | pccom-w8-baseline/ai-inference:20261217-r2
+PASS | portainer | pccom-w8-baseline/portainer:20261217-r2
+PASS | loki | pccom-w8-baseline/loki:20261217-r2
+PASS | grafana | pccom-w8-baseline/grafana:20261217-r2
+PASS | cadvisor | pccom-w8-baseline/cadvisor:20261217-r2
+Changed services: ['cadvisor']
+Service count: 16
+Unique images: 12
+RELEASE R2 MANIFEST: PASS
+RELEASE R2 COMPOSE VALIDATION: PASS
+PREVIOUS RELEASE PRESERVED: PASS

@@ -1,0 +1,126 @@
+===== RESTORE PREFLIGHT =====
+2026-12-16T09:01:54+00:00
+               total        used        free      shared  buff/cache   available
+Mem:           3.8Gi       1.6Gi       242Mi        58Mi       2.2Gi       2.1Gi
+Swap:             0B          0B          0B
+Filesystem      Size  Used Avail Use% Mounted on
+/dev/root        61G   15G   46G  25% /
+===== VERIFY BACKUP =====
+demo-business.dump: OK
+demo-globals.sql: OK
+===== VERIFY DATABASE IMAGE =====
+sha256:6a6b7d7a346d7c6be03a310c240706f3bbc6d7adbdf3fbc07823570b34337f5e
+===== SIMULATED INCIDENT START =====
+2026-12-16T09:01:55+00:00
+===== CREATE ISOLATED DATABASE =====
+da85baa90fc0b8edacd1d79fa07fa813c79b006d67c426f75aa8012d338dd775
+===== WAIT DATABASE READY =====
+ISOLATED DATABASE: READY
+===== RESTORE DATABASE ROLES =====
+DATABASE ROLES RESTORE: PASS
+===== CREATE TARGET DATABASE =====
+CREATE DATABASE
+===== TIMESCALEDB PRE-RESTORE =====
+CREATE EXTENSION
+ timescaledb_pre_restore 
+-------------------------
+ t
+(1 row)
+
+===== RESTORE DATABASE CONTENT =====
+PG_RESTORE: PASS
+===== TIMESCALEDB POST-RESTORE =====
+ timescaledb_post_restore 
+--------------------------
+ t
+(1 row)
+
+===== DATABASE VALIDATION =====
+ current_database 
+------------------
+ pccom_staging
+(1 row)
+
+ server_version 
+----------------
+ 17.11
+(1 row)
+
+   extname   | extversion 
+-------------+------------
+ timescaledb | 2.32.0
+(1 row)
+
+ hypertable_schema |  hypertable_name   
+-------------------+--------------------
+ lighting          | telemetry_led
+ lighting          | telemetry_lighting
+(2 rows)
+
+ view_schema |        view_name        
+-------------+-------------------------
+ lighting    | energy_led_daily
+ lighting    | energy_led_hourly
+ lighting    | energy_led_monthly
+ lighting    | energy_lighting_daily
+ lighting    | energy_lighting_hourly
+ lighting    | energy_lighting_monthly
+(6 rows)
+
+ lighting_telemetry_rows 
+-------------------------
+                       1
+(1 row)
+
+ led_telemetry_rows 
+--------------------
+                  0
+(1 row)
+
+ ai_alert_rows 
+---------------
+             0
+(1 row)
+
+ led_publication_rows 
+----------------------
+                    2
+(1 row)
+
+ led_hourly_rows 
+-----------------
+               0
+(1 row)
+
+ lighting_tables 
+-----------------
+              32
+(1 row)
+
+     rolname      
+------------------
+ pccom_ai
+ pccom_api
+ pccom_ingestion
+ postgres
+ w8_restore_admin
+(5 rows)
+
+===== BUSINESS DATA RECOVERY VALIDATION =====
+Expected LED publications: 2
+Restored LED publications: 2
+Restored recovery marker: 1
+BUSINESS DATA RESTORE: PASS
+===== DATABASE RESTORE COMPLETED =====
+2026-12-16T09:02:09+00:00
+Database recovery duration: 14 seconds
+Backup age at simulated incident: 168 seconds
+DATABASE RTO DRILL: PASS
+DATABASE RECOVERY POINT AGE: PASS
+===== DRILL RESOURCE USAGE =====
+CONTAINER ID   NAME                        CPU %     MEM USAGE / LIMIT   MEM %     NET I/O   BLOCK I/O         PIDS
+da85baa90fc0   pccom-w8-business-restore   0.02%     52.25MiB / 768MiB   6.80%     0B / 0B   41.2MB / 81.1MB   10
+===== STOP ISOLATED DRILL =====
+pccom-w8-business-restore
+BUSINESS DATABASE RESTORE DRILL: PASS
+Private logs: /home/azureuser/W8-TL/drill/20261216-090154

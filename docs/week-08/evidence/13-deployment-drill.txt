@@ -1,0 +1,61 @@
+===== DEPLOYMENT DRILL PREFLIGHT =====
+2026-12-16T08:45:21+00:00
+               total        used        free      shared  buff/cache   available
+Mem:           3.8Gi       1.6Gi       159Mi        58Mi       2.4Gi       2.2Gi
+Swap:             0B          0B          0B
+PASS | api | isolated configuration
+PASS | ingestion | isolated configuration
+PASS | migrate | isolated configuration
+PASS | mosquitto | isolated configuration
+PASS | timescaledb | isolated configuration
+PASS | verify | isolated configuration
+PASS | web | isolated configuration
+Active services: 7
+ISOLATION VALIDATION: PASS
+===== DEPLOYMENT START =====
+2026-12-16T08:45:21+00:00
+ Network pccom-w8-deploy-drill_data Creating 
+ Volume pccom-w8-deploy-drill_mqttdata Creating 
+ Volume pccom-w8-deploy-drill_pgdata Creating 
+ Volume pccom-w8-deploy-drill_pgdata Created 
+ Volume pccom-w8-deploy-drill_mqttdata Created 
+ Network pccom-w8-deploy-drill_data Created 
+ Container pccom-w8-deploy-drill-mosquitto-1 Creating 
+ Container pccom-w8-deploy-drill-timescaledb-1 Creating 
+ Container pccom-w8-deploy-drill-mosquitto-1 Created 
+ Container pccom-w8-deploy-drill-timescaledb-1 Created 
+ Container pccom-w8-deploy-drill-migrate-1 Creating 
+ Container pccom-w8-deploy-drill-migrate-1 Created 
+ Container pccom-w8-deploy-drill-ingestion-1 Creating 
+ Container pccom-w8-deploy-drill-api-1 Creating 
+ Container pccom-w8-deploy-drill-api-1 Created 
+ Container pccom-w8-deploy-drill-web-1 Creating 
+ Container pccom-w8-deploy-drill-ingestion-1 Created 
+ Container pccom-w8-deploy-drill-web-1 Created 
+ Container pccom-w8-deploy-drill-mosquitto-1 Starting 
+ Container pccom-w8-deploy-drill-timescaledb-1 Starting 
+ Container pccom-w8-deploy-drill-mosquitto-1 Started 
+ Container pccom-w8-deploy-drill-mosquitto-1 Waiting 
+ Container pccom-w8-deploy-drill-timescaledb-1 Started 
+ Container pccom-w8-deploy-drill-timescaledb-1 Waiting 
+ Container pccom-w8-deploy-drill-mosquitto-1 Healthy 
+ Container pccom-w8-deploy-drill-timescaledb-1 Healthy 
+ Container pccom-w8-deploy-drill-migrate-1 Starting 
+ Container pccom-w8-deploy-drill-migrate-1 Started 
+ Container pccom-w8-deploy-drill-migrate-1 Waiting 
+ Container pccom-w8-deploy-drill-migrate-1 Error service "migrate" didn't complete successfully: exit 1
+ Container pccom-w8-deploy-drill-web-1 not started: condition "service_completed_successfully" of service "migrate" not met 
+ Container pccom-w8-deploy-drill-ingestion-1 not started: condition "service_completed_successfully" of service "migrate" not met 
+ Container pccom-w8-deploy-drill-api-1 not started: condition "service_completed_successfully" of service "migrate" not met 
+service "migrate" didn't complete successfully: exit 1
+===== STOP DRILL SERVICES =====
+ Container pccom-w8-deploy-drill-ingestion-1 Stopping 
+ Container pccom-w8-deploy-drill-web-1 Stopping 
+ Container pccom-w8-deploy-drill-web-1 Stopped 
+ Container pccom-w8-deploy-drill-api-1 Stopping 
+ Container pccom-w8-deploy-drill-ingestion-1 Stopped 
+ Container pccom-w8-deploy-drill-api-1 Stopped 
+ Container pccom-w8-deploy-drill-mosquitto-1 Stopping 
+ Container pccom-w8-deploy-drill-timescaledb-1 Stopping 
+ Container pccom-w8-deploy-drill-mosquitto-1 Stopped 
+ Container pccom-w8-deploy-drill-timescaledb-1 Stopped 

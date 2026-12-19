@@ -1,0 +1,62 @@
+===== STAGING STARTUP CONFIGURATION =====
+2026-12-16T09:50:15+00:00
+ExecStart={ path=/usr/bin/docker ; argv[]=/usr/bin/docker compose --env-file .staging/compose.env -f docker-compose.staging.yml up -d --wait --wait-timeout 300 ; ignore_errors=no ; start_time=[n/a] ; stop_time=[n/a] ; pid=0 ; code=(null) ; status=0/0 }
+ExecStop={ path=/usr/bin/docker ; argv[]=/usr/bin/docker compose --env-file .staging/compose.env -f docker-compose.staging.yml stop --timeout 30 ; ignore_errors=no ; start_time=[n/a] ; stop_time=[n/a] ; pid=0 ; code=(null) ; status=0/0 }
+WorkingDirectory=/home/azureuser/W7-TL/source
+FragmentPath=/etc/systemd/system/pccom-staging.service
+DropInPaths=
+===== FROZEN OVERRIDE =====
+services:
+  adaptive:
+    image: "pccom-w8-baseline/adaptive:20261216-r1"
+    pull_policy: never
+  ai-inference:
+    image: "pccom-w8-baseline/ai-inference:20261216-r1"
+    pull_policy: never
+  ai-telemetry-adapter:
+    image: "pccom-w8-baseline/ai-telemetry-adapter:20261216-r1"
+    pull_policy: never
+  alloy:
+    image: "pccom-w8-baseline/alloy:20261216-r1"
+    pull_policy: never
+  api:
+    image: "pccom-w8-baseline/api:20261216-r1"
+    pull_policy: never
+  cadvisor:
+    image: "pccom-w8-baseline/cadvisor:20261216-r1"
+    pull_policy: never
+  grafana:
+    image: "pccom-w8-baseline/grafana:20261216-r1"
+    pull_policy: never
+  ingestion:
+    image: "pccom-w8-baseline/ingestion:20261216-r1"
+    pull_policy: never
+  loki:
+    image: "pccom-w8-baseline/loki:20261216-r1"
+    pull_policy: never
+  migrate:
+    image: "pccom-w8-baseline/migrate:20261216-r1"
+    pull_policy: never
+  mosquitto:
+    image: "pccom-w8-baseline/mosquitto:20261216-r1"
+    pull_policy: never
+  portainer:
+    image: "pccom-w8-baseline/portainer:20261216-r1"
+    pull_policy: never
+  prometheus:
+    image: "pccom-w8-baseline/prometheus:20261216-r1"
+    pull_policy: never
+  socket-proxy:
+    image: "pccom-w8-baseline/socket-proxy:20261216-r1"
+    pull_policy: never
+  timescaledb:
+    image: "pccom-w8-baseline/timescaledb:20261216-r1"
+    pull_policy: never
+  web:
+    image: "pccom-w8-baseline/web:20261216-r1"
+    pull_policy: never
+===== CURRENT STATUS =====
+enabled
+active
+===== REBOOT REQUIRED =====
+Maintenance coordination required

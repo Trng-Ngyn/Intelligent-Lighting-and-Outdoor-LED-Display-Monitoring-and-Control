@@ -1,0 +1,42 @@
+===== MONITORING VERIFICATION =====
+2026-12-16T09:12:18.270476+00:00
+
+===== GRAFANA HEALTH =====
+{'database': 'ok', 'version': '12.0.2', 'commit': '5bda17e7c1cb313eb96266f2fdda73a6b35c3977'}
+GRAFANA HEALTH: PASS
+
+===== PROMETHEUS READINESS =====
+Prometheus Server is Ready.
+
+PROMETHEUS READINESS: PASS
+
+===== PROMETHEUS SCRAPE TARGETS =====
+containers http://cadvisor:8080/metrics up
+pccom-api http://api:8000/metrics up
+prometheus http://prometheus:9090/metrics up
+PROMETHEUS TARGETS: PASS
+
+===== CADVISOR METRICS =====
+Container metric series: 1.0
+CADVISOR METRICS: PASS
+
+===== LOKI READINESS =====
+ready
+
+LOKI READINESS: PASS
+
+===== ALLOY TO LOKI LOG PIPELINE =====
+Mosquitto log entries in last 10 minutes: 280.0
+ALLOY TO LOKI PIPELINE: PASS
+
+===== MONITORING CONTAINERS =====
+grafana running
+prometheus running
+cadvisor running
+loki running
+alloy running
+socket-proxy running
+portainer running
+MONITORING CONTAINER STATUS: PASS
+
+MONITORING VERIFICATION: PASS

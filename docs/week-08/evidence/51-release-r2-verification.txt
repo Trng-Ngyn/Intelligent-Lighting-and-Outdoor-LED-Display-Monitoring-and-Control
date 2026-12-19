@@ -1,0 +1,26 @@
+R2 COMPOSE INTEGRITY: PASS
+PASS | web
+PASS | api
+PASS | ai-telemetry-adapter
+PASS | ingestion
+PASS | adaptive
+PASS | migrate
+PASS | mosquitto
+PASS | socket-proxy
+PASS | alloy
+PASS | timescaledb
+PASS | prometheus
+PASS | ai-inference
+PASS | portainer
+PASS | loki
+PASS | grafana
+PASS | cadvisor
+IMAGE DRIFT: NONE
+FROZEN TAG DRIFT: NONE
+RELEASE R2 VERIFICATION: PASS
+===== LIVE STAGING HEALTH =====
+2026-12-17T03:54:57+00:00 | Containers=15/15 | Unhealthy=0 | HTTPS=ok | PASS
+2026-12-17T03:55:58+00:00 | Containers=15/15 | Unhealthy=0 | HTTPS=ok | PASS
+2026-12-17T03:56:59+00:00 | Containers=15/15 | Unhealthy=0 | HTTPS=ok | PASS
+2026-12-17T03:58:00+00:00 | Containers=15/15 | Unhealthy=0 | HTTPS=ok | PASS
+2026-12-17T03:59:01+00:00 | Containers=15/15 | Unhealthy=0 | HTTPS=ok | PASS

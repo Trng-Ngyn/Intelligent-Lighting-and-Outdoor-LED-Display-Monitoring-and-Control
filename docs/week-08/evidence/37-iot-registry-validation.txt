@@ -1,0 +1,15 @@
+===== IOT REGISTRY GENERATION =====
+2026-12-16T10:05:39+00:00
+9491b992a62ef3c7801bfabe3886b12430c2c232d6e2b18c0e53fd08e8376512  /home/azureuser/W8-TL/drill/w8-iot-registry.py
+Wrote /home/azureuser/W8-TL/drill/iot-integration-r1/registry.json
+field_site: SITE_01
+device_code: LGT_NODE_004
+asset_id: 99008e51-d941-59bb-8b2f-694c389425af
+device_id: b70a44f1-fd4d-5973-827e-6807d9395da8
+kind: lighting
+command_mode: southbound
+heartbeat_s: 30
+trust_legacy_clock: True
+is_demo: False
+IOT REGISTRY VALIDATION: PASS
+IOT REGISTRY GENERATION: PASS

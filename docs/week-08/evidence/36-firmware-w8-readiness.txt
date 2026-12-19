@@ -1,0 +1,18 @@
+===== W8 DEVICE REGISTRY REVIEW =====
+2026-12-16T10:03:07+00:00
+Total assets: 3
+Site: W5_DEMO | Device: W5_LIGHT_001 | Kind: lighting | Demo: True | Command mode: southbound
+Site: W5_DEMO | Device: W5_LIGHT_002 | Kind: lighting | Demo: True | Command mode: southbound
+Site: W5_DEMO | Device: W5_LED_001 | Kind: led | Demo: True | Command mode: southbound
+LGT_NODE_004 registered: False
+===== MQTT BROKER STATUS =====
+Status=running Health=healthy
+===== MQTT PORT =====
+LISTEN 0      4096         0.0.0.0:8883      0.0.0.0:*    users:(("docker-proxy",pid=924645,fd=8))                 
+LISTEN 0      4096            [::]:8883         [::]:*    users:(("docker-proxy",pid=924651,fd=8))                 
+===== LIVE STAGING HEALTH =====
+2026-12-16T09:58:23+00:00 | Containers=15/15 | Unhealthy=0 | HTTPS=ok | PASS
+2026-12-16T09:59:24+00:00 | Containers=15/15 | Unhealthy=0 | HTTPS=ok | PASS
+2026-12-16T10:00:25+00:00 | Containers=15/15 | Unhealthy=0 | HTTPS=ok | PASS
+2026-12-16T10:01:26+00:00 | Containers=15/15 | Unhealthy=0 | HTTPS=ok | PASS
+2026-12-16T10:02:27+00:00 | Containers=15/15 | Unhealthy=0 | HTTPS=ok | PASS

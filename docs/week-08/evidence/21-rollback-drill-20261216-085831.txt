@@ -1,0 +1,140 @@
+===== ROLLBACK DRILL PREFLIGHT =====
+2026-12-16T08:58:31+00:00
+               total        used        free      shared  buff/cache   available
+Mem:           3.8Gi       1.6Gi       316Mi        58Mi       2.2Gi       2.2Gi
+Swap:             0B          0B          0B
+Filesystem      Size  Used Avail Use% Mounted on
+/dev/root        61G   15G   46G  25% /
+PASS | api | isolated configuration
+PASS | ingestion | isolated configuration
+PASS | migrate | isolated configuration
+PASS | mosquitto | isolated configuration
+PASS | timescaledb | isolated configuration
+PASS | verify | isolated configuration
+PASS | web | isolated configuration
+Active services: 7
+ISOLATION VALIDATION: PASS
+Baseline image ID: sha256:f97c4538d999134d4f215db2f1da7d7a8d44a3c3f3f9ded4b071078fd4685ee1
+===== CREATE SYNTHETIC FAULT IMAGE =====
+sha256:d8487d185e426747fefb1d6af7ea711fa87780367d99494becd1f248f5bd6ca0
+Fault image ID: sha256:d8487d185e426747fefb1d6af7ea711fa87780367d99494becd1f248f5bd6ca0
+===== START KNOWN GOOD BASELINE =====
+ Container pccom-w8-deploy-drill-mosquitto-1 Starting 
+ Container pccom-w8-deploy-drill-timescaledb-1 Starting 
+ Container pccom-w8-deploy-drill-mosquitto-1 Started 
+ Container pccom-w8-deploy-drill-mosquitto-1 Waiting 
+ Container pccom-w8-deploy-drill-timescaledb-1 Started 
+ Container pccom-w8-deploy-drill-timescaledb-1 Waiting 
+ Container pccom-w8-deploy-drill-timescaledb-1 Healthy 
+ Container pccom-w8-deploy-drill-migrate-1 Starting 
+ Container pccom-w8-deploy-drill-migrate-1 Started 
+ Container pccom-w8-deploy-drill-migrate-1 Waiting 
+ Container pccom-w8-deploy-drill-migrate-1 Exited 
+ Container pccom-w8-deploy-drill-mosquitto-1 Healthy 
+ Container pccom-w8-deploy-drill-api-1 Starting 
+ Container pccom-w8-deploy-drill-ingestion-1 Starting 
+ Container pccom-w8-deploy-drill-api-1 Started 
+ Container pccom-w8-deploy-drill-api-1 Waiting 
+ Container pccom-w8-deploy-drill-ingestion-1 Started 
+ Container pccom-w8-deploy-drill-api-1 Healthy 
+ Container pccom-w8-deploy-drill-web-1 Starting 
+ Container pccom-w8-deploy-drill-web-1 Started 
+ Container pccom-w8-deploy-drill-migrate-1 Waiting 
+ Container pccom-w8-deploy-drill-api-1 Waiting 
+ Container pccom-w8-deploy-drill-mosquitto-1 Waiting 
+ Container pccom-w8-deploy-drill-web-1 Waiting 
+ Container pccom-w8-deploy-drill-ingestion-1 Waiting 
+ Container pccom-w8-deploy-drill-timescaledb-1 Waiting 
+ Container pccom-w8-deploy-drill-migrate-1 Exited 
+ Container pccom-w8-deploy-drill-api-1 Healthy 
+ Container pccom-w8-deploy-drill-ingestion-1 Healthy 
+ Container pccom-w8-deploy-drill-mosquitto-1 Healthy 
+ Container pccom-w8-deploy-drill-timescaledb-1 Healthy 
+ Container pccom-w8-deploy-drill-web-1 Healthy 
+{'database': 'ok', 'mqtt': True}
+API HEALTH: PASS
+===== RECORD BUSINESS DATA =====
+LED publications before fault: 2
+CREATE SCHEMA
+CREATE TABLE
+INSERT 0 1
+Recovery marker: w8-rollback-20261216-085831
+===== BACKUP SYNTHETIC BUSINESS DATA =====
+pg_dump: warning: there are circular foreign-key constraints on this table:
+pg_dump: detail: continuous_agg
+pg_dump: hint: You might not be able to restore the dump without using --disable-triggers or temporarily dropping the constraints.
+pg_dump: hint: Consider using a full dump instead of a --data-only dump to avoid this problem.
+demo-business.dump: OK
+demo-globals.sql: OK
+BUSINESS DATA BACKUP: PASS
+===== SIMULATED FAILED DEPLOYMENT =====
+2026-12-16T08:59:08+00:00
+ Container pccom-w8-deploy-drill-api-1 Recreate 
+ Container pccom-w8-deploy-drill-api-1 Recreated 
+ Container pccom-w8-deploy-drill-api-1 Starting 
+ Container pccom-w8-deploy-drill-api-1 Started 
+===== DETECT FAILURE =====
+Fault container state: exited 42
+Fault detection duration: 3 seconds
+EXPECTED DEPLOYMENT FAILURE: CONFIRMED
+===== ROLLBACK START =====
+2026-12-16T08:59:11+00:00
+ Container pccom-w8-deploy-drill-api-1 Recreate 
+ Container pccom-w8-deploy-drill-api-1 Recreated 
+ Container pccom-w8-deploy-drill-api-1 Starting 
+ Container pccom-w8-deploy-drill-api-1 Started 
+ Container pccom-w8-deploy-drill-api-1 Waiting 
+ Container pccom-w8-deploy-drill-api-1 Healthy 
+ Container pccom-w8-deploy-drill-web-1 Recreate 
+ Container pccom-w8-deploy-drill-web-1 Recreated 
+ Container pccom-w8-deploy-drill-web-1 Starting 
+ Container pccom-w8-deploy-drill-web-1 Started 
+ Container pccom-w8-deploy-drill-web-1 Waiting 
+ Container pccom-w8-deploy-drill-web-1 Healthy 
+===== VERIFY RESTORED IMAGE =====
+Expected: sha256:f97c4538d999134d4f215db2f1da7d7a8d44a3c3f3f9ded4b071078fd4685ee1
+Restored: sha256:f97c4538d999134d4f215db2f1da7d7a8d44a3c3f3f9ded4b071078fd4685ee1
+IMAGE ROLLBACK: PASS
+===== VERIFY APPLICATION HEALTH =====
+{'database': 'ok', 'mqtt': True}
+API HEALTH: PASS
+ok
+WEB HTTPS HEALTH: PASS
+===== VERIFY BUSINESS DATA =====
+LED publications before: 2
+LED publications after: 2
+Recovery marker found: 1
+TESTED DATA PRESERVATION: PASS
+2026-12-16T08:59:35+00:00
+Rollback operation duration: 24 seconds
+Simulated incident recovery duration: 27 seconds
+CORE ROLLBACK RTO TARGET: PASS
+===== FINAL DRILL STATUS =====
+NAME                                  IMAGE                                       COMMAND                  SERVICE       CREATED          STATUS                        PORTS
+pccom-w8-deploy-drill-api-1           pccom-w8-baseline/api:20261216-r1           "uvicorn staging_api…"   api           24 seconds ago   Up 23 seconds (healthy)       
+pccom-w8-deploy-drill-ingestion-1     pccom-w8-baseline/ingestion:20261216-r1     "python -m ingestion…"   ingestion     14 minutes ago   Up 49 seconds (healthy)       
+pccom-w8-deploy-drill-migrate-1       pccom-w8-baseline/migrate:20261216-r1       "python tools/stagin…"   migrate       14 minutes ago   Exited (0) 53 seconds ago     
+pccom-w8-deploy-drill-mosquitto-1     pccom-w8-baseline/mosquitto:20261216-r1     "/docker-entrypoint.…"   mosquitto     14 minutes ago   Up About a minute (healthy)   1883/tcp
+pccom-w8-deploy-drill-timescaledb-1   pccom-w8-baseline/timescaledb:20261216-r1   "docker-entrypoint.s…"   timescaledb   14 minutes ago   Up About a minute (healthy)   5432/tcp
+pccom-w8-deploy-drill-web-1           pccom-w8-baseline/web:20261216-r1           "/docker-entrypoint.…"   web           12 seconds ago   Up 11 seconds (healthy)       80/tcp
+===== STOP ISOLATED DRILL =====
+ Container pccom-w8-deploy-drill-web-1 Stopping 
+ Container pccom-w8-deploy-drill-ingestion-1 Stopping 
+ Container pccom-w8-deploy-drill-web-1 Stopped 
+ Container pccom-w8-deploy-drill-api-1 Stopping 
+ Container pccom-w8-deploy-drill-ingestion-1 Stopped 
+ Container pccom-w8-deploy-drill-api-1 Stopped 
+ Container pccom-w8-deploy-drill-mosquitto-1 Stopping 
+ Container pccom-w8-deploy-drill-migrate-1 Stopping 
+ Container pccom-w8-deploy-drill-migrate-1 Stopped 
+ Container pccom-w8-deploy-drill-timescaledb-1 Stopping 
+ Container pccom-w8-deploy-drill-mosquitto-1 Stopped 
+ Container pccom-w8-deploy-drill-timescaledb-1 Stopped 
+===== LIVE STAGING HEALTH =====
+2026-12-16T08:55:22+00:00 | Containers=15/15 | Unhealthy=0 | HTTPS=ok | PASS
+2026-12-16T08:56:23+00:00 | Containers=15/15 | Unhealthy=0 | HTTPS=ok | PASS
+2026-12-16T08:57:24+00:00 | Containers=15/15 | Unhealthy=0 | HTTPS=ok | PASS
+2026-12-16T08:58:25+00:00 | Containers=15/15 | Unhealthy=0 | HTTPS=ok | PASS
+2026-12-16T08:59:26+00:00 | Containers=15/15 | Unhealthy=0 | HTTPS=ok | PASS
+Private evidence: /home/azureuser/W8-TL/drill/rollback-20261216-085831
+CORE DEPLOYMENT ROLLBACK DRILL: PASS

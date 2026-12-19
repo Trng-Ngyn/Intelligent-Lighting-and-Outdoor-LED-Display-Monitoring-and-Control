@@ -1,0 +1,62 @@
+===== BACKUP START =====
+2026-12-16T08:31:29+00:00
+Destination: /home/azureuser/W8-TL/backup/20261216-r1-20261216-083129
+===== DISK PREFLIGHT =====
+Filesystem      Size  Used Avail Use% Mounted on
+/dev/root        61G   14G   48G  22% /
+===== 1. DATABASE BACKUP =====
+pg_dump: warning: there are circular foreign-key constraints on this table:
+pg_dump: detail: continuous_agg
+pg_dump: hint: You might not be able to restore the dump without using --disable-triggers or temporarily dropping the constraints.
+pg_dump: hint: Consider using a full dump instead of a --data-only dump to avoid this problem.
+DATABASE DUMP: PASS
+===== 2. DATABASE ROLES =====
+DATABASE GLOBALS: PASS
+===== 3. SOURCE AND RUNTIME =====
+SOURCE RUNTIME: PASS
+===== 4. LED MEDIA =====
+LED MEDIA: PASS
+===== 5. SYSTEMD AND MONITORING =====
+SYSTEMD AND SCRIPTS: PASS
+===== 6. RELEASE MANIFEST =====
+RELEASE MANIFEST: PASS
+===== 7. DOCKER IMAGES =====
+Exporting 16 image tags
+DOCKER IMAGE ARCHIVE: PASS
+===== 8. CHECKSUM =====
+./Release-Freeze-Manifest.json: OK
+./compose.freeze.yml: OK
+./database-backup-end.txt: OK
+./database-backup-start.txt: OK
+./database-globals.sql: OK
+./database-restore-list.txt: OK
+./docker-images.tar.gz: OK
+./image-tags.txt: OK
+./led-media.tar.gz: OK
+./pccom_staging.dump: OK
+./source-runtime.tar.gz: OK
+./systemd.tar.gz: OK
+./uptime-scripts.tar.gz: OK
+./uptime.log: OK
+===== BACKUP SUMMARY =====
+2026-12-16T08:33:19+00:00
+total 1.7G
+-rw------- 1 azureuser azureuser 9.1K Dec 16 08:31 Release-Freeze-Manifest.json
+-rw------- 1 azureuser azureuser 1.3K Dec 16 08:33 SHA256SUMS
+-rw------- 1 azureuser azureuser 1.4K Dec 16 08:31 compose.freeze.yml
+-rw------- 1 azureuser azureuser   26 Dec 16 08:31 database-backup-end.txt
+-rw------- 1 azureuser azureuser   26 Dec 16 08:31 database-backup-start.txt
+-rw------- 1 azureuser azureuser 1.5K Dec 16 08:31 database-globals.sql
+-rw------- 1 azureuser azureuser  20K Dec 16 08:31 database-restore-list.txt
+-rw------- 1 azureuser azureuser 1.7G Dec 16 08:32 docker-images.tar.gz
+-rw------- 1 azureuser azureuser  633 Dec 16 08:31 image-tags.txt
+-rw------- 1 azureuser azureuser  110 Dec 16 08:31 led-media.tar.gz
+-rw------- 1 azureuser azureuser 123K Dec 16 08:31 pccom_staging.dump
+-rw------- 1 azureuser azureuser 4.3M Dec 16 08:31 source-runtime.tar.gz
+-rw------- 1 azureuser azureuser  613 Dec 16 08:31 systemd.tar.gz
+-rw------- 1 azureuser azureuser  523 Dec 16 08:31 uptime-scripts.tar.gz
+-rw------- 1 azureuser azureuser 614K Dec 16 08:31 uptime.log
+1.7G	/home/azureuser/W8-TL/backup/20261216-r1-20261216-083129
+Backup duration: 110 seconds
+Backup location: /home/azureuser/W8-TL/backup/20261216-r1-20261216-083129
+BACKUP CREATION AND INTEGRITY: PASS

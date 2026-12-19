@@ -1,0 +1,49 @@
+Task: SCRUM-56
+Review date: 2026-12-16
+Repository:
+Trng-Ngyn/Intelligent-Lighting-and-Outdoor-LED-Display-Monitoring-and-Control
+
+MAIN
+Commit: 54a36d7fc9b330a77b0ffcfa52d10e82c643620b
+CI Run: 48992591361
+CI Result: SUCCESS
+
+PR 31 - FRONTEND
+Commit: 8f7103b2c29c00a8b9947b2cdbe3ad74d5f23614
+CI Run: 48995111026
+CI Result: SUCCESS
+PR State: OPEN
+Blockers:
+- Frontend npm build not covered by CI.
+- Nested frontend package-lock.json missing.
+- Staging Dockerfile integration pending.
+- Emergency API and MFA integration pending.
+
+PR 27 - W5 ML
+Commit: 9e32491c23f130ae8c752725a99d579d7f731606
+CI Run: 48490562621
+CI Result: SUCCESS
+PR State: OPEN
+Integration review required.
+
+PR 25 - SCRUM 40
+Commit: 04455d14ea0b66f483fdbe379a3b91099d670359
+CI Run: 48458467914
+CI Result: SUCCESS
+PR State: OPEN
+Integration review required.
+
+FIRMWARE - Developer-1
+Commit: e2c2cbd6fbe4bdfc8e7abaa012ac13c18bb0525b
+CI Run: Not found for this commit.
+Physical ESP32 and HIL validation pending.
+
+RELEASE DECISION
+Retain validated baseline 20261216-r1.
+Do not deploy unverified frontend or firmware revisions.
+Final Demo release approval remains pending.
+
+GitHub review: Read-only.
+No PR merged.
+No repository changes.
+No Jira changes.

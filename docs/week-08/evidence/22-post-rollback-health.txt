@@ -1,0 +1,47 @@
+===== POST ROLLBACK HEALTH =====
+2026-12-16T08:59:47+00:00
+===== DOCKER PROJECTS =====
+NAME                    STATUS                   CONFIG FILES
+pccom-staging           exited(1), running(15)   /home/azureuser/W7-TL/source/docker-compose.staging.yml
+pccom-w7-check          exited(5)                /home/azureuser/W7-TL/scrum50-candidate/docker-compose.staging.yml,/home/azureuser/W7-TL/scrum50-candidate/docker-compose.staging.test.yml,/home/azureuser/W7-TL/scrum50-candidate/compose.w7-check.yml
+pccom-w8-deploy-drill   exited(6)                /home/azureuser/W8-TL/drill/deployment-r1/source/docker-compose.staging.yml,/home/azureuser/W8-TL/release/20261216-r1/compose.freeze.yml,/home/azureuser/W8-TL/drill/deployment-r1/source/docker-compose.staging.test.yml,/home/azureuser/W8-TL/drill/deployment-r1/compose.isolation.yml
+===== LIVE STAGING =====
+NAME                                   IMAGE                                                                                                       COMMAND                  SERVICE                CREATED      STATUS                  PORTS
+pccom-staging-adaptive-1               pccom-staging-api:scrum50-8747902                                                                           "python -m adaptive.…"   adaptive               5 days ago   Up 5 days               
+pccom-staging-ai-inference-1           pccom-staging-ai-inference:local                                                                            "uvicorn app.main:ap…"   ai-inference           5 days ago   Up 5 days (healthy)     8000/tcp
+pccom-staging-ai-telemetry-adapter-1   pccom-staging-api:scrum50-8747902                                                                           "python ai-inference…"   ai-telemetry-adapter   5 days ago   Up 5 days (healthy)     
+pccom-staging-alloy-1                  grafana/alloy:v1.22.0                                                                                       "/bin/alloy run --st…"   alloy                  5 days ago   Up 5 days               
+pccom-staging-api-1                    pccom-staging-api:scrum50-8747902                                                                           "uvicorn staging_api…"   api                    5 days ago   Up 5 days (healthy)     
+pccom-staging-cadvisor-1               gcr.io/cadvisor/cadvisor:v0.52.1                                                                            "/usr/bin/cadvisor -…"   cadvisor               5 days ago   Up 5 days (healthy)     8080/tcp
+pccom-staging-grafana-1                grafana/grafana:12.0.2                                                                                      "/run.sh"                grafana                5 days ago   Up 5 days               127.0.0.1:3000->3000/tcp
+pccom-staging-ingestion-1              pccom-staging-api:scrum50-8747902                                                                           "python -m ingestion…"   ingestion              5 days ago   Up 5 days (healthy)     
+pccom-staging-loki-1                   grafana/loki:3.7.0                                                                                          "/usr/bin/loki -conf…"   loki                   5 days ago   Up 5 days               3100/tcp
+pccom-staging-migrate-1                pccom-staging-api:scrum50-8747902                                                                           "python tools/stagin…"   migrate                5 days ago   Exited (0) 5 days ago   
+pccom-staging-mosquitto-1              pccom-staging-mqtt:local                                                                                    "/docker-entrypoint.…"   mosquitto              5 days ago   Up 5 days (healthy)     1883/tcp, 0.0.0.0:8883->8883/tcp, [::]:8883->8883/tcp
+pccom-staging-portainer-1              portainer/portainer-ce:2.45.4                                                                               "/portainer"             portainer              5 days ago   Up 5 days               8000/tcp, 9000/tcp, 127.0.0.1:9443->9443/tcp
+pccom-staging-prometheus-1             prom/prometheus:v3.5.0                                                                                      "/bin/prometheus --c…"   prometheus             5 days ago   Up 5 days               127.0.0.1:9090->9090/tcp
+pccom-staging-socket-proxy-1           ghcr.io/tecnativa/docker-socket-proxy:v0.4.1                                                                "docker-entrypoint.s…"   socket-proxy           5 days ago   Up 5 days               2375/tcp
+pccom-staging-timescaledb-1            timescale/timescaledb:2.32.0-pg17@sha256:6a6b7d7a346d7c6be03a310c240706f3bbc6d7adbdf3fbc07823570b34337f5e   "docker-entrypoint.s…"   timescaledb            5 days ago   Up 5 days (healthy)     5432/tcp
+pccom-staging-web-1                    pccom-staging-web:local                                                                                     "/docker-entrypoint.…"   web                    5 days ago   Up 5 days (healthy)     80/tcp, 0.0.0.0:443->8443/tcp, [::]:443->8443/tcp
+===== SYSTEM RESOURCES =====
+               total        used        free      shared  buff/cache   available
+Mem:           3.8Gi       1.6Gi       288Mi        58Mi       2.2Gi       2.2Gi
+Swap:             0B          0B          0B
+Filesystem      Size  Used Avail Use% Mounted on
+/dev/root        61G   15G   46G  25% /
+===== UPTIME SUMMARY =====
+Total: 8187
+PASS: 8186
+FAIL: 1
+Sample pass rate: 99.9878%
+===== LATEST HEALTH =====
+2026-12-16T08:50:17+00:00 | Containers=15/15 | Unhealthy=0 | HTTPS=ok | PASS
+2026-12-16T08:51:18+00:00 | Containers=15/15 | Unhealthy=0 | HTTPS=ok | PASS
+2026-12-16T08:52:19+00:00 | Containers=15/15 | Unhealthy=0 | HTTPS=ok | PASS
+2026-12-16T08:53:20+00:00 | Containers=15/15 | Unhealthy=0 | HTTPS=ok | PASS
+2026-12-16T08:54:21+00:00 | Containers=15/15 | Unhealthy=0 | HTTPS=ok | PASS
+2026-12-16T08:55:22+00:00 | Containers=15/15 | Unhealthy=0 | HTTPS=ok | PASS
+2026-12-16T08:56:23+00:00 | Containers=15/15 | Unhealthy=0 | HTTPS=ok | PASS
+2026-12-16T08:57:24+00:00 | Containers=15/15 | Unhealthy=0 | HTTPS=ok | PASS
+2026-12-16T08:58:25+00:00 | Containers=15/15 | Unhealthy=0 | HTTPS=ok | PASS
+2026-12-16T08:59:26+00:00 | Containers=15/15 | Unhealthy=0 | HTTPS=ok | PASS
