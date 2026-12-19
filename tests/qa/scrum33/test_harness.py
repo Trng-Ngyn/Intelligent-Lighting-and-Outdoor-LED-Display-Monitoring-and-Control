@@ -68,6 +68,20 @@ class ManifestAndPacingTests(TestCase):
 
 
 class ReconciliationTests(TestCase):
+    def test_rejects_malformed_reconciliation_inputs(self):
+        row = Record("id", "value")
+        offer, commit = Offer(row, 1, True), Commit(row, 2)
+        for label, offered, observed, cutoff in [
+            ("flag", replace(offer, valid="false"), commit, 3),
+            ("offer key", replace(offer, record=Record("", "value")), commit, 3),
+            ("commit key", offer, replace(commit, record=Record("  ", "value")), 3),
+            ("offer time", replace(offer, offered_ns=True), commit, 3),
+            ("commit time", offer, replace(commit, committed_ns=float("nan")), 3),
+            ("window", offer, commit, float("inf")),
+        ]:
+            with self.subTest(label=label), self.assertRaises(ValueError):
+                reconcile([offer, offered], [observed], start_ns=0, end_ns=3, cutoff_ns=cutoff)
+
     def test_counts_exact_sets_duplicates_and_payload_disagreement(self):
         a, b, c, extra = fixture_manifest(FIXTURE_ID, 4)
         offers = [Offer(a, 10, True), Offer(a, 11, True), Offer(b, 12, True),
@@ -107,6 +121,15 @@ class ReconciliationTests(TestCase):
 
 
 class EvidenceTests(TestCase):
+    def test_write_failure_leaves_no_artifact_and_allows_retry(self):
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / "run.json"
+            with self.assertRaises(UnicodeEncodeError):
+                write_json(path, {"bad": "\ud800"})
+            self.assertEqual(list(path.parent.iterdir()), [])
+            write_json(path, {"complete": True})
+            self.assertEqual(json.loads(path.read_text(encoding="utf-8")), {"complete": True})
+
     def test_writes_json_and_preserves_existing_artifact(self):
         with TemporaryDirectory() as folder:
             path = Path(folder) / "run.json"

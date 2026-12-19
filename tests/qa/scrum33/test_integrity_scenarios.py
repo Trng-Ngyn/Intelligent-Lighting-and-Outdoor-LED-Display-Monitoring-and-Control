@@ -42,6 +42,25 @@ class IntegrityScenarios(TestCase):
                     start_ns=0, end_ns=2, cutoff_ns=3,
                 )
 
+    def test_pre_offer_commit_cannot_prove_delivery(self):
+        row = Record("reused", "same")
+        result = reconcile([Offer(row, 1, False), Offer(row, 5, True)], [Commit(row, 4)],
+                           start_ns=0, end_ns=10, cutoff_ns=12)
+        self.assertEqual(result.missing_ids, (row.key,))
+        self.assertEqual(result.matched_ids, ())
+        self.assertEqual(result.pre_offer_ids, (row.key,))
+        self.assertEqual(result.loss, 1)
+
+    def test_first_valid_offer_is_inclusive_and_independent_of_input_order(self):
+        row = Record("retry", "current")
+        result = reconcile([Offer(row, 8, True), Offer(row, 5, True)],
+                           [Commit(row, 5), Commit(Record(row.key, "old"), 4)],
+                           start_ns=0, end_ns=10, cutoff_ns=12)
+        self.assertEqual(result.matched_ids, (row.key,))
+        self.assertEqual(result.duplicate_commits, {})
+        self.assertEqual(result.payload_mismatch_ids, ())
+        self.assertEqual(result.pre_offer_ids, (row.key,))
+
     def test_previous_window_commit_does_not_match_reused_id(self):
         row = Record("stable-key", "same-payload")
         self.check_scenario(
