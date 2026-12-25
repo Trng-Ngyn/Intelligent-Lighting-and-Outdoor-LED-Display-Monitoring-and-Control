@@ -1,0 +1,10 @@
+*
+!Dockerfile
+!requirements-w5-inference.txt
+!app/
+!app/*.py
+!models/
+!models/autoencoder.onnx
+!models/autoencoder_preprocessing.joblib
+!models/autoencoder_threshold.json
+!models/isolation_forest.joblib
