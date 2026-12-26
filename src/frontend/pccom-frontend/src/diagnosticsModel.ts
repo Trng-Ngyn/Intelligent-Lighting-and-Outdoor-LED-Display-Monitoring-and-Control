@@ -24,7 +24,7 @@ export function assessAssets(assets: Asset[], nowMs: number): { status: ProbeSta
   const noCircuit = lighting.filter(a => !a.circuit_id)
   if (noCircuit.length) warn(`${noCircuit.length} đèn chưa gán mạch, sẽ rơi vào nhóm "Chưa gán mạch" khi điều khiển theo nhóm`)
   const neverSeen = lighting.filter(a => !a.last_seen)
-  if (neverSeen.length) warn(`${neverSeen.length} đèn chưa từng có telemetry (độ sáng hiển thị 0% do backend mặc định COALESCE 0)`)
+  if (neverSeen.length) warn(`${neverSeen.length} đèn chưa có bản tin. Dấu — biểu thị thiếu số đo.`)
   const allZero = fresh.length > 0 && fresh.every(a => a.brightness === 0)
   if (allZero) warn('Mọi đèn có telemetry đều báo độ sáng 0%: có thể pipeline chưa ánh xạ metrics.dimming_pct sang details.brightness')
   return { status, notes }

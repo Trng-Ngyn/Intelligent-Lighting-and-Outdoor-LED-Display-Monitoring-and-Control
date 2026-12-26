@@ -1,0 +1,17 @@
+Chromium 158.0.8127.0 | Playwright 1.62.0 | axe-core 4.11.4
+
+✓   1 tests/ui/accessibility.spec.mjs:13:1 › WCAG tagged rules · sign-in, nine routes, LED preview, alert and dialog (8.2s)
+  ✓   2 tests/ui/accessibility.spec.mjs:46:1 › Keyboard · skip link, main landmark, stable focus during polling, GIS and dimming (5.8s)
+  ✓   3 tests/ui/demo.spec.mjs:4:1 › Observation · W5 DEMO before the first message and no 0 kWh substitution (662ms)
+  ✓   4 tests/ui/demo.spec.mjs:29:1 › Energy · keyboard filters, actual zero, empty buckets and 24 h detail (1.2s)
+  ✓   5 tests/ui/demo.spec.mjs:51:1 › Emergency · focus trap, error focus, Escape and restoration without a broadcast (525ms)
+  ✓   6 tests/ui/demo.spec.mjs:75:1 › Emergency · site-specific link, expiry waits for server, no timer in announcement (2.4s)
+  ✓   7 tests/ui/demo.spec.mjs:106:1 › LED · on-demand preview, retry, accessible caption and source reset (546ms)
+  ✓   8 tests/ui/demo.spec.mjs:128:1 › Dimming · an API failure locks the slider and retains the last known state (894ms)
+  ✓   9 tests/ui/demo.spec.mjs:142:1 › Reflow · 320, 390, 1024 and 1440px with a long emergency message and reduced motion (2.9s)
+  ✓  10 tests/ui/demo.spec.mjs:178:1 › LED · local WebM preview loads on demand, stays paused and can be closed from the keyboard (569ms)
+  ✓  11 tests/ui/demo.spec.mjs:216:1 › Emergency · server unavailable, last warning persists until a successful read (602ms)
+  ✓  12 tests/ui/demo.spec.mjs:232:1 › Keyboard · new playlist, validation focus, return to trigger and preview blocked for unsupported URL (977ms)
+  ✓  13 tests/ui/demo.spec.mjs:258:1 › Pilot · 50 lights + 2 screens update in place without replacing the map or interrupting input (785ms)
+
+  13 passed (28.4s)

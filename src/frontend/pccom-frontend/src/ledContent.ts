@@ -1,35 +1,38 @@
-/**
- * Nội dung / playlist màn hình LED và luồng duyệt đa tầng.
- * Hợp đồng: docs/backend/SCRUM-19/CoreAPIOpenAPI_3.0.3.yaml (tag "LED Content").
- * Backend Staging Complete CHƯA cài các route này; file chỉ chứa logic thuần, không gọi mạng.
- * Các trường đánh dấu [ĐỀ XUẤT] chưa có trong hợp đồng; xem docs/ui/LED_EMERGENCY_API_PROPOSAL.md.
- */
-import { asArray, asNumber, asRecord, asString } from './jsonUtil'
+import { asArray, asNumber, asRecord, asString } from './jsonUtil.ts'
 
 export const STATUS_LABEL: Record<string, string> = {
-  drafted: 'Bản nháp', validated: 'Đã kiểm tra kỹ thuật', approved: 'Đã duyệt', distributing: 'Đang phân phối', ready: 'Sẵn sàng phát',
+  draft: 'Bản nháp', review: 'Chờ duyệt', approved: 'Đã duyệt', scheduled: 'Đã lên lịch',
   active: 'Đang phát', expired: 'Hết hạn', revoked: 'Đã thu hồi', failed: 'Lỗi phân phối',
 }
 export const statusLabel = (s: string) => STATUS_LABEL[s] ?? s
 /** Trạng thái đã được đưa xuống thiết bị (đang hoặc sắp phát). */
-export const LIVE_STATUSES = ['distributing', 'ready', 'active']
+export const LIVE_STATUSES = ['scheduled', 'active']
 export const ENDED_STATUSES = ['expired', 'revoked', 'failed']
 export const MEDIA_TYPES = [
   { value: 'video/mp4', label: 'Video H.264 / MP4' },
   { value: 'video/hevc', label: 'Video H.265 / HEVC' },
   { value: 'image/jpeg', label: 'Ảnh JPEG' },
+  { value: 'video/webm', label: 'Video WebM' },
+  { value: 'image/webp', label: 'Ảnh WebP' },
   { value: 'image/png', label: 'Ảnh PNG' },
 ]
 
+export type PlaylistItem = {
+  title: string; mediaUri: string; mediaType: string; durationSec: number; orderIndex: number
+  itemId?: string; sha256?: string | null; fileSizeBytes?: number; widthPx?: number; heightPx?: number; transition?: string
+}
 export type ContentItem = {
+  playlistItems: PlaylistItem[]; authorUsername: string | null; lastRejectionReason: string | null
+  validationStatus: string | null; validation: ValidationResult | null; latestPublication: Publication | null
+  approvals: Approval[]
   contentId: string; tenantId: string | null; siteId: string | null; title: string; version: number; status: string
   authorId: string | null; contentHash: string | null; targetIds: string[]; startAt: string | null; endAt: string | null; timeZone: string | null
   createdAt: string | null; updatedAt: string | null
-  // [ĐỀ XUẤT] backend cần trả thêm để xem trước và duyệt được từ trang web:
   description: string | null; mediaUri: string | null; mediaType: string | null; pendingApprovalId: string | null
   brightnessPolicyId: string | null; fallbackPolicyId: string | null; contentRightsReference: string | null
 }
 export type Approval = {
+  comment: string | null; approverUsername: string | null
   approvalId: string; contentId: string; contentVersion: number | null; authorId: string | null; approverId: string | null
   status: string; note: string | null; createdAt: string | null; decidedAt: string | null
 }
@@ -47,6 +50,19 @@ export function normalizeContent(raw: unknown): ContentItem | null {
   const contentId = asString(r?.contentId)
   if (!r || !contentId) return null
   return {
+    authorUsername: asString(r.authorUsername), lastRejectionReason: asString(r.lastRejectionReason),
+    validationStatus: asString(r.validationStatus),
+    validation: typeof asRecord(r.validationResult)?.passed === 'boolean' ? normalizeValidation(r.validationResult) : null,
+    latestPublication: r.latestPublication ? normalizePublication(r.latestPublication) : null,
+    approvals: asArray(r.approvalHistory).map(normalizeApproval),
+    playlistItems: asArray(r.playlistItems).map((rawItem, i) => {
+      const item = asRecord(rawItem)
+      if (!item || !asString(item.mediaUri) || !asString(item.mediaType)) throw new Error('Thiếu thông tin tệp trong playlist')
+      return {
+        ...item, title: asString(item.title) ?? `Mục ${i+1}`, mediaUri: asString(item.mediaUri)!, mediaType: asString(item.mediaType)!,
+        durationSec: asNumber(item.durationSec) ?? 15, orderIndex: asNumber(item.orderIndex) ?? i,
+      } as PlaylistItem
+    }).sort((a, b) => a.orderIndex - b.orderIndex),
     contentId, tenantId: asString(r.tenantId), siteId: asString(r.siteId), title: asString(r.title) ?? '(không có tiêu đề)',
     version: asNumber(r.version) ?? 1, status: asString(r.status) ?? 'unknown', authorId: asString(r.authorId), contentHash: asString(r.contentHash),
     targetIds: asArray(r.targetIds).filter((x): x is string => typeof x === 'string'), startAt: asString(r.startAt), endAt: asString(r.endAt),
@@ -70,6 +86,7 @@ export function normalizeApproval(raw: unknown): Approval {
   const approvalId = asString(r?.approvalId)
   if (!r || !approvalId) throw new Error('Phản hồi duyệt không đúng hợp đồng: thiếu approvalId')
   return {
+    comment: asString(r.comment), approverUsername: asString(r.approverUsername),
     approvalId, contentId: asString(r.contentId) ?? '', contentVersion: asNumber(r.contentVersion), authorId: asString(r.authorId), approverId: asString(r.approverId),
     status: asString(r.status) ?? 'unknown', note: asString(r.note), createdAt: asString(r.createdAt), decidedAt: asString(r.decidedAt),
   }
@@ -113,52 +130,39 @@ export type ContentActions = Record<'edit' | 'validate' | 'submit' | 'approve' |
 const yes: ActionState = { allowed: true, why: null }
 const no = (why: string): ActionState => ({ allowed: false, why })
 
-/**
- * Quyền thao tác gợi ý cho giao diện (backend mới là nơi quyết định cuối cùng).
- * approvalId: lấy từ content.pendingApprovalId, hoặc từ phản hồi gửi duyệt trong phiên này.
- * Vai trò theo baseline 4 role của backend: ADMIN, OPERATOR, CONTENT_AUTHOR, CONTENT_APPROVER.
- */
-export function contentActions(c: ContentItem, user: Actor, approvalId: string | null): ContentActions {
-  const isAuthor = !!c.authorId && c.authorId === user.user_id
-  const authorOk = hasRole(user, 'CONTENT_AUTHOR') && (user.roles.includes('ADMIN') || isAuthor)
-  const edit = !['drafted', 'validated', 'approved'].includes(c.status)
-    ? no(`Không sửa được khi nội dung ở trạng thái "${statusLabel(c.status)}"`)
-    : !hasRole(user, 'CONTENT_AUTHOR') ? no('Cần vai trò CONTENT_AUTHOR')
-    : !authorOk ? no('Chỉ tác giả được sửa nội dung') : yes
-  const validate = !['drafted', 'validated'].includes(c.status) ? no('Chỉ kiểm tra được bản nháp hoặc bản đã kiểm tra')
-    : !hasRole(user, 'CONTENT_AUTHOR', 'OPERATOR') ? no('Cần vai trò CONTENT_AUTHOR hoặc OPERATOR') : yes
-  const submit = c.status !== 'validated' ? no('Cần kiểm tra kỹ thuật đạt trước khi gửi duyệt')
-    : approvalId ? no('Đã có yêu cầu duyệt đang chờ')
-    : !authorOk ? no('Chỉ tác giả (CONTENT_AUTHOR) được gửi duyệt') : yes
-  const approve = c.status !== 'validated' ? no('Chưa có nội dung chờ duyệt')
-    : !approvalId ? no('Chưa biết yêu cầu duyệt nào đang chờ (API chưa trả approvalId)')
-    : !hasRole(user, 'CONTENT_APPROVER') ? no('Cần vai trò CONTENT_APPROVER')
-    : isAuthor ? no('Người duyệt phải khác tác giả') : yes
+// The API enforces permissions. UI additionally prevents self approval for all roles.
+export function contentActions(c: ContentItem, user: Actor, approvalId = c.pendingApprovalId): ContentActions {
+  const isAuthor = c.authorId === user.user_id
+  const author = user.roles.includes('ADMIN') || (isAuthor && hasRole(user, 'CONTENT_AUTHOR'))
+  const edit = !['draft', 'review', 'approved', 'failed'].includes(c.status)
+    ? no('Không thể sửa ở trạng thái này') : !author ? no('Chỉ tác giả hoặc quản trị viên được sửa') : yes
+  const validate = !['draft', 'failed'].includes(c.status) ? no('Chỉ kiểm tra bản nháp hoặc bản lỗi')
+    : !hasRole(user, 'CONTENT_AUTHOR') ? no('Cần quyền soạn nội dung') : yes
+  const submit = c.status !== 'draft' ? no('Chỉ bản nháp được gửi duyệt')
+    : !author ? no('Chỉ tác giả hoặc quản trị viên được gửi duyệt') : yes
+  const approve = c.status !== 'review' || !approvalId ? no('Chưa có yêu cầu chờ duyệt')
+    : !c.authorId || isAuthor ? no('Người duyệt phải khác tác giả')
+    : !hasRole(user, 'CONTENT_APPROVER') ? no('Cần quyền duyệt nội dung') : yes
   const publish = c.status !== 'approved' ? no('Chỉ xuất bản được nội dung đã duyệt')
-    : !hasRole(user, 'OPERATOR') ? no('Cần vai trò OPERATOR') : yes
-  const revoke = !LIVE_STATUSES.includes(c.status) ? no('Chỉ thu hồi được nội dung đã/đang phân phối')
-    : !hasRole(user, 'OPERATOR') ? no('Cần vai trò OPERATOR') : yes
+    : !hasRole(user, 'OPERATOR', 'CONTENT_PUBLISHER') ? no('Cần quyền xuất bản') : yes
+  const revoke = !['approved', ...LIVE_STATUSES].includes(c.status) ? no('Nội dung chưa được duyệt hoặc đã kết thúc')
+    : !hasRole(user, 'OPERATOR', 'CONTENT_PUBLISHER', 'CONTENT_APPROVER') ? no('Cần quyền thu hồi') : yes
   return { edit, validate, submit, approve, publish, revoke }
 }
 
-export const WORKFLOW_STEPS = ['Soạn thảo', 'Kiểm tra kỹ thuật', 'Chờ duyệt', 'Đã duyệt', 'Phân phối', 'Đang phát'] as const
-/** Chỉ số bước hiện tại (0..5), hoặc -1 nếu nội dung đã kết thúc (hết hạn/thu hồi/lỗi). */
-export function workflowStage(c: ContentItem, approvalPending: boolean): number {
-  if (ENDED_STATUSES.includes(c.status)) return -1
-  if (c.status === 'active') return 5
-  if (c.status === 'distributing' || c.status === 'ready') return 4
-  if (c.status === 'approved') return 3
-  if (c.status === 'validated') return approvalPending ? 2 : 1
-  return 0
+export const WORKFLOW_STEPS = ['Soạn thảo', 'Kiểm tra kỹ thuật', 'Chờ duyệt', 'Đã duyệt', 'Đã lên lịch', 'Đang phát'] as const
+export function workflowStage(c: ContentItem): number {
+  if (c.status === 'draft') return c.validationStatus === 'passed' ? 1 : 0
+  return ({ review: 2, approved: 3, scheduled: 4, active: 5 } as Record<string, number>)[c.status] ?? -1
 }
 
-/* ------------------------------------------------------------------ danh sách phát */
-export type Phase = 'playing' | 'scheduled' | 'distributing' | 'pending' | 'ended'
-export const PHASE_LABEL: Record<Phase, string> = { playing: 'Đang phát', scheduled: 'Sắp phát', distributing: 'Đang phân phối', pending: 'Chưa lên lịch', ended: 'Đã kết thúc' }
+export type Phase = 'playing' | 'scheduled' | 'pending' | 'ended'
+export const PHASE_LABEL: Record<Phase, string> = {
+  playing: 'Đang phát', scheduled: 'Sắp phát', pending: 'Chưa lên lịch', ended: 'Đã kết thúc'
+}
 export function phaseOf(c: ContentItem): Phase {
   if (c.status === 'active') return 'playing'
-  if (c.status === 'ready') return 'scheduled'
-  if (c.status === 'distributing') return 'distributing'
+  if (c.status === 'scheduled') return 'scheduled'
   if (ENDED_STATUSES.includes(c.status)) return 'ended'
   return 'pending'
 }
@@ -183,7 +187,7 @@ export function buildPlaylists(contents: ContentItem[], screens: Screen[], inclu
 
 /* ------------------------------------------------------------------ biểu mẫu tạo/sửa */
 export type ContentForm = {
-  title: string; description: string; mediaUri: string; mediaType: string; targetIds: string[]
+  title: string; description: string; playlistItems: PlaylistItem[]; targetIds: string[]
   startLocal: string; endLocal: string; timeZone: string; brightnessPolicyId: string; fallbackPolicyId: string; contentRightsReference: string
 }
 export const MIN_DURATION_SECONDS = 15 // docs G1: slot 15 hoặc 30 giây
@@ -202,26 +206,40 @@ export function localInputToIso(value: string): string {
   return Number.isNaN(t) ? '' : new Date(t).toISOString()
 }
 
+export const newItem = (index: number): PlaylistItem => ({
+  title: '', mediaType: MEDIA_TYPES[0].value, mediaUri: '', durationSec: 15, orderIndex: index,
+})
 export const emptyForm = (timeZone: string): ContentForm => ({
-  title: '', description: '', mediaUri: '', mediaType: MEDIA_TYPES[0].value, targetIds: [], startLocal: '', endLocal: '', timeZone,
+  title: '', description: '', playlistItems: [newItem(0)], targetIds: [], startLocal: '', endLocal: '', timeZone,
   brightnessPolicyId: '', fallbackPolicyId: '', contentRightsReference: '',
 })
 export const contentToForm = (c: ContentItem, fallbackTz: string): ContentForm => ({
-  title: c.title, description: c.description ?? '', mediaUri: c.mediaUri ?? '', mediaType: c.mediaType ?? MEDIA_TYPES[0].value, targetIds: [...c.targetIds],
+  title: c.title, description: c.description ?? '', targetIds: [...c.targetIds],
+  playlistItems: c.playlistItems.length ? c.playlistItems.map(item => ({ ...item })) :
+    [{ ...newItem(0), title: c.title, mediaUri: c.mediaUri ?? '', mediaType: c.mediaType ?? MEDIA_TYPES[0].value }],
   startLocal: isoToLocalInput(c.startAt), endLocal: isoToLocalInput(c.endAt), timeZone: c.timeZone ?? fallbackTz,
   brightnessPolicyId: c.brightnessPolicyId ?? '', fallbackPolicyId: c.fallbackPolicyId ?? '', contentRightsReference: c.contentRightsReference ?? '',
 })
+export function validMediaUrl(uri: string) {
+  try {
+    const url = new URL(uri.trim())
+    return ['http:', 'https:'].includes(url.protocol) && !url.username && !url.password && uri.trim().length <= 1024
+  } catch { return false }
+}
 
 export function validateContentForm(f: ContentForm, nowMs: number): Record<string, string> {
   const e: Record<string, string> = {}
   if (!f.title.trim()) e.title = 'Bắt buộc nhập tiêu đề'
   else if (f.title.length > 200) e.title = 'Tối đa 200 ký tự'
   if (f.description.length > 2000) e.description = 'Tối đa 2000 ký tự'
-  try {
-    const u = new URL(f.mediaUri.trim())
-    if (u.protocol !== 'http:' && u.protocol !== 'https:') throw new Error('protocol')
-  } catch { e.mediaUri = 'Cần đường dẫn http(s) hợp lệ tới tệp media' }
-  if (!MEDIA_TYPES.some(m => m.value === f.mediaType)) e.mediaType = 'Chọn định dạng được hỗ trợ'
+  if (!f.playlistItems.length || f.playlistItems.length > 200) e.playlistItems = 'Cần từ 1 đến 200 mục'
+  f.playlistItems.forEach((item, i) => {
+    if (!validMediaUrl(item.mediaUri)) e[`mediaUri${i}`] = 'Cần đường dẫn HTTP hoặc HTTPS hợp lệ'
+    if (!MEDIA_TYPES.some(m => m.value === item.mediaType)) e[`mediaType${i}`] = 'Chọn định dạng được hỗ trợ'
+    if (!Number.isInteger(item.durationSec) || item.durationSec < 1 || item.durationSec > 3600)
+      e[`duration${i}`] = 'Thời lượng phải từ 1 đến 3600 giây'
+  })
+  if (f.contentRightsReference.trim().length > 256) e.contentRightsReference = 'Tối đa 256 ký tự'
   if (!f.targetIds.length) e.targetIds = 'Chọn ít nhất một màn hình LED'
   if (!f.timeZone.trim()) e.timeZone = 'Bắt buộc nhập múi giờ IANA'
   const start = f.startLocal ? new Date(f.startLocal).getTime() : NaN
@@ -237,29 +255,37 @@ export function validateContentForm(f: ContentForm, nowMs: number): Record<strin
 }
 
 const opt = (v: string) => (v.trim() ? v.trim() : undefined)
+function orderedItems(f: ContentForm) {
+  return f.playlistItems.map((item, i) => ({
+    ...item, title: item.title.trim() || f.title.trim(), mediaUri: item.mediaUri.trim(), orderIndex: i,
+  }))
+}
 export function formToCreateBody(f: ContentForm): Record<string, unknown> {
+  const playlistItems = orderedItems(f)
+  const first = playlistItems[0]
   return {
-    title: f.title.trim(), description: opt(f.description), mediaUri: f.mediaUri.trim(), mediaType: f.mediaType, targetIds: f.targetIds,
+    title: f.title.trim(), description: opt(f.description), playlistItems, targetIds: f.targetIds,
+    mediaUri: first.mediaUri, mediaType: first.mediaType, durationSec: first.durationSec,
     startAt: localInputToIso(f.startLocal), endAt: localInputToIso(f.endLocal), timeZone: f.timeZone.trim(),
     brightnessPolicyId: opt(f.brightnessPolicyId), fallbackPolicyId: opt(f.fallbackPolicyId), contentRightsReference: opt(f.contentRightsReference),
   }
 }
 
-/** Chỉ gửi trường đã đổi (PATCH). Trường backend không trả về (undefined) coi như chưa biết: chỉ gửi khi người dùng nhập. */
+// Compare wall-clock fields as displayed, to preserve seconds on an unrelated edit.
 export function formToPatch(original: ContentItem, f: ContentForm): Record<string, unknown> {
   const patch: Record<string, unknown> = {}
-  const same = (a: string, b: string | null) => a.trim() === (b ?? '').trim()
-  if (!same(f.title, original.title)) patch.title = f.title.trim()
-  if (!same(f.description, original.description)) patch.description = f.description.trim()
-  if (!same(f.mediaUri, original.mediaUri)) patch.mediaUri = f.mediaUri.trim()
-  const a = [...f.targetIds].sort().join(','), b = [...original.targetIds].sort().join(',')
-  if (a !== b) patch.targetIds = f.targetIds
-  const start = localInputToIso(f.startLocal), end = localInputToIso(f.endLocal)
-  if (start && Date.parse(start) !== Date.parse(original.startAt ?? '')) patch.startAt = start
-  if (end && Date.parse(end) !== Date.parse(original.endAt ?? '')) patch.endAt = end
-  if (!same(f.timeZone, original.timeZone)) patch.timeZone = f.timeZone.trim()
-  if (!same(f.brightnessPolicyId, original.brightnessPolicyId)) patch.brightnessPolicyId = f.brightnessPolicyId.trim()
-  if (!same(f.fallbackPolicyId, original.fallbackPolicyId)) patch.fallbackPolicyId = f.fallbackPolicyId.trim()
-  if (!same(f.contentRightsReference, original.contentRightsReference)) patch.contentRightsReference = f.contentRightsReference.trim()
+  const prior = contentToForm(original, f.timeZone)
+  for (const key of ['title', 'description', 'timeZone', 'contentRightsReference', 'brightnessPolicyId', 'fallbackPolicyId'] as const) {
+    if (prior[key].trim() === f[key].trim()) continue
+    patch[key] = f[key].trim() || (key === 'contentRightsReference' ? null :
+      key === 'brightnessPolicyId' ? 'default-outdoor-cap' : key === 'fallbackPolicyId' ? 'default-safe-fallback' : '')
+  }
+  if (JSON.stringify(orderedItems(f)) !== JSON.stringify(orderedItems(prior))) {
+    const body = formToCreateBody(f)
+    for (const key of ['mediaUri', 'mediaType', 'durationSec', 'playlistItems']) patch[key] = body[key]
+  }
+  if ([...f.targetIds].sort().join() !== [...original.targetIds].sort().join()) patch.targetIds = f.targetIds
+  if (f.startLocal !== prior.startLocal) patch.startAt = localInputToIso(f.startLocal)
+  if (f.endLocal !== prior.endLocal) patch.endAt = localInputToIso(f.endLocal)
   return patch
 }

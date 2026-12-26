@@ -1,0 +1,25 @@
+tests/w5/test_w7_staging_api.py
+3 passed, 4 warnings in 3.25s
+
+tests/w5/test_w8_fe_browser.py (RUN_W8_FE=1)
+E2E HTTP=103 console/page/HTTP errors=0 warnings=0
+WARN []
+E2E local: GIS, F01-F04, kWh, LED preview, reject/edit, approve, schedule, revoke, TOTP, dual control, cancel, diagnostics, audit, mobile, CORS preflight
+1 passed, 4 warnings in 19.34s
+
+> pccom-frontend@9.0.0 build
+> tsc -b && vite build
+
+vite v6.4.6 building for production...
+transforming...
+✓ 2695 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                   0.77 kB │ gzip:   0.38 kB
+dist/assets/index-0-O_q1Ob.css   42.69 kB │ gzip:  13.59 kB
+dist/assets/core-U2oYq439.js     94.96 kB │ gzip:  30.59 kB
+dist/assets/maps-CH8lpVX0.js    154.22 kB │ gzip:  45.05 kB
+dist/assets/index-DxuAHEkE.js   400.63 kB │ gzip: 126.06 kB
+dist/assets/charts-D8J22oI_.js  407.44 kB │ gzip: 111.22 kB
+✓ built in 4.94s
+dist: match

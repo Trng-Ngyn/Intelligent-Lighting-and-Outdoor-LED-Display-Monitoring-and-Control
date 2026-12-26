@@ -107,7 +107,7 @@ export default function DiagnosticsPage({ user }: { user: User }) {
       <div className="section-title">
         <div>
           <p className="eyebrow">KIỂM TRA ĐỒNG BỘ FRONTEND / BACKEND</p>
-          <h2>Kiểm tra đồng bộ API Staging</h2>
+          <h2>Kiểm tra đồng bộ API</h2>
         </div>
         <div className="controls">
           <button className="primary" onClick={run} disabled={running}>{running ? 'Đang kiểm tra…' : 'Chạy kiểm tra'}</button>
@@ -118,7 +118,7 @@ export default function DiagnosticsPage({ user }: { user: User }) {
       {results && (
         <>
           <div className="panel">
-            <div className="table-wrap">
+            <div className="table-wrap" role="region" tabIndex={0} aria-label="Kết quả kiểm tra API">
               <table>
                 <thead><tr><th>Chức năng</th><th>Endpoint</th><th>HTTP</th><th>Thời gian</th><th>Kết quả</th><th>Ghi chú</th></tr></thead>
                 <tbody>
@@ -138,8 +138,8 @@ export default function DiagnosticsPage({ user }: { user: User }) {
           </div>
           <div className="panel mt-4">
             <div className="section-title"><h3>Báo cáo gửi người phụ trách backend</h3><button onClick={copy}>Sao chép</button></div>
-            {copied && <p className="muted">{copied}</p>}
-            <textarea className="report" readOnly rows={Math.min(24, report.split('\n').length + 1)} value={report} onFocus={e => e.currentTarget.select()} />
+            {copied && <p role="status" className="muted">{copied}</p>}
+            <textarea aria-label="Báo cáo kiểm tra đồng bộ API" className="report" readOnly rows={Math.min(24, report.split('\n').length + 1)} value={report} onFocus={e => e.currentTarget.select()} />
           </div>
         </>
       )}

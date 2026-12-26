@@ -1,0 +1,49 @@
+> pccom-frontend@9.0.0 typecheck
+> tsc -b
+
+> pccom-frontend@9.0.0 test
+> node --test tests/*.test.mjs
+
+✔ Tenant and site must both match the role assignment (1.142586ms)
+✔ Validation details include both the rule and the failing field (0.505855ms)
+✔ Concurrent 401s refresh once, retry the same command and revoke the rotated token (175.937573ms)
+✔ Offline with no last receipt is not a confirmed disconnect (1.356415ms)
+✔ An explicit demo flag overrides fixture markers (0.168041ms)
+✔ Device receipt labels use Vietnam time and handle malformed timestamps (0.242262ms)
+✔ BETWEEN includes both partial edge buckets and bounds memory to the selected window (0.657702ms)
+✔ Gaps stay null, power and energy are independent, genuine zero counts (0.36137ms)
+✔ Empty or power-only responses cannot produce zero kWh (0.458505ms)
+✔ Emergency time uses the server offset even with a wrong client clock (1.101395ms)
+✔ Draft can be submitted by author or administrator only (1.535883ms)
+✔ Independent review is mandatory, including for admin (0.295531ms)
+✔ Schedule, publish and revoke respect the Backend roles (1.063729ms)
+✔ Playlist groups, order, timestamps and explicit rights removal (2.183139ms)
+✔ Three live states and legacy fault are distinct from unknown (0.129424ms)
+✔ F01–F04 counts and HIGH severity survive normalization (0.803079ms)
+✔ Emergency requires explicit consent, targets and a valid second factor (0.714486ms)
+✔ Emergency payload includes exactly one method and the correct confirmation field (0.165958ms)
+✔ Broadcast ID, target state, countdown and data quality follow server values (0.611192ms)
+ℹ tests 19
+ℹ suites 0
+ℹ pass 19
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 593.193084
+
+> pccom-frontend@9.0.0 build
+> tsc -b && vite build
+
+vite v6.4.6 building for production...
+transforming...
+✓ 2695 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                   0.77 kB │ gzip:   0.38 kB
+dist/assets/index-0-O_q1Ob.css   42.69 kB │ gzip:  13.59 kB
+dist/assets/core-U2oYq439.js     94.96 kB │ gzip:  30.59 kB
+dist/assets/maps-CH8lpVX0.js    154.22 kB │ gzip:  45.05 kB
+dist/assets/index-DxuAHEkE.js   400.63 kB │ gzip: 126.06 kB
+dist/assets/charts-D8J22oI_.js  407.44 kB │ gzip: 111.22 kB
+✓ built in 4.89s
