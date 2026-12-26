@@ -92,11 +92,19 @@ class Reconciliation:
     payload_mismatch_ids: tuple[str, ...]
     after_cutoff_ids: tuple[str, ...]
     invalid_attempts: int
+    pre_offer_ids: tuple[str, ...] = ()
 
     @property
     def loss(self) -> Fraction:
         """Absent expected IDs as a fraction, separate from payload corruption."""
         return Fraction(len(self.missing_ids), self.valid_unique_offered)
+
+
+def _validate_observation(record: Record, timestamp_ns: int) -> None:
+    if not isinstance(record.key, str) or not record.key.strip():
+        raise ValueError("Require a nonblank string key")
+    if type(timestamp_ns) is not int:
+        raise ValueError("Require integer nanoseconds")
 
 
 def reconcile(
@@ -105,15 +113,23 @@ def reconcile(
     """Compare offers in [start, end) to commits in [start, cutoff].
 
     Caller supplies valid labels, comparison keys, and comparable payloads.
+    For each expected key, commits before the earliest valid in-window offer
+    are reported separately and excluded from delivery and duplicate counts.
     Duplicate maps count repeats beyond the first occurrence. Mismatched payloads
     on present IDs are integrity findings, tracked separately from ID loss.
     """
+    if any(type(t) is not int for t in (start_ns, end_ns, cutoff_ns)):
+        raise ValueError("Require integer window boundaries in nanoseconds")
     if not start_ns < end_ns <= cutoff_ns:
         raise ValueError("Require start < end <= cutoff")
     expected = {}
+    first_offer = {}
     offers_by_id = Counter()
     invalid = 0
     for offer in offers:
+        _validate_observation(offer.record, offer.offered_ns)
+        if type(offer.valid) is not bool:
+            raise ValueError("Require a boolean offer validity flag")
         if not start_ns <= offer.offered_ns < end_ns:
             continue
         if not offer.valid:
@@ -123,17 +139,23 @@ def reconcile(
         if expected.setdefault(key, payload) != payload:
             raise ValueError(f"Conflicting valid offered payloads for key {key}")
         offers_by_id[key] += 1
+        first_offer[key] = min(first_offer.get(key, offer.offered_ns), offer.offered_ns)
     if not expected:
         raise ValueError("Loss denominator is undefined: no valid unique offers in window")
 
     commits_by_id = Counter()
     mismatch, late = set(), set()
+    pre_offer = set()
     for commit in commits:
+        _validate_observation(commit.record, commit.committed_ns)
         key = commit.record.key
         if commit.committed_ns < start_ns:
             continue
         if commit.committed_ns > cutoff_ns:
             late.add(key)
+            continue
+        if key in first_offer and commit.committed_ns < first_offer[key]:
+            pre_offer.add(key)
             continue
         commits_by_id[key] += 1
         if key in expected and commit.record.payload != expected[key]:
@@ -147,4 +169,5 @@ def reconcile(
         {key: count - 1 for key, count in sorted(offers_by_id.items()) if count > 1},
         {key: count - 1 for key, count in sorted(commits_by_id.items()) if count > 1},
         tuple(sorted(mismatch)), tuple(sorted(late)), invalid,
+        tuple(sorted(pre_offer)),
     )
