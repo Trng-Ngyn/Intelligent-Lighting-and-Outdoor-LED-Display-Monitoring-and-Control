@@ -1,11 +1,4 @@
-/**
- * Phát khẩn cấp (Emergency Broadcast) và đếm ngược TTL.
- * Nguồn yêu cầu: docs/specifications/LED_APPROVAL_WORKFLOW_AND_SAFETY_LIMITS.md mục III (DSP 08):
- * phản hồi < 15 giây, TTL tự động (G1 nêu ví dụ 15 phút / 30 phút / 2 giờ), tự khôi phục khi TTL về 0, audit bắt buộc.
- * Backend Staging Complete CHƯA có endpoint này; hợp đồng là ĐỀ XUẤT (docs/ui/LED_EMERGENCY_API_PROPOSAL.md).
- * File chỉ chứa logic thuần, không gọi mạng.
- */
-import { asArray, asNumber, asRecord, asString, pick } from './jsonUtil'
+import { asArray, asNumber, asRecord, asString } from './jsonUtil.ts'
 
 export const TTL_OPTIONS = [
   { seconds: 900, label: '15 phút' },
@@ -14,6 +7,7 @@ export const TTL_OPTIONS = [
 ]
 export const SEVERITIES = [
   { value: 'warning', label: 'Cảnh báo (vàng)' },
+  { value: 'high', label: 'Mức cao' },
   { value: 'critical', label: 'Nghiêm trọng (đỏ)' },
 ]
 /** Chỉ tiêu độ trễ của DSP 08: lệnh phải hiển thị trên màn hình LED trong vòng dưới 15 giây. */
@@ -21,6 +15,7 @@ export const LATENCY_TARGET_SECONDS = 15
 
 export type EmergencyTarget = { targetId: string; status: string; latencySeconds: number | null }
 export type Emergency = {
+  tenantId: string | null; title: string | null; authMethod: string | null; verifiedBy: string | null
   emergencyId: string; siteId: string | null; status: string; severityLevel: string | null; emergencyReason: string | null; message: string | null
   ttlSeconds: number | null; ttlRequestedSeconds: number | null; approvalAuthority: string | null; operatorId: string | null
   startedAt: string | null; expiresAt: string | null; cancelledAt: string | null; serverTime: string | null; remainingSeconds: number | null
@@ -29,28 +24,37 @@ export type Emergency = {
 export const isActiveEmergency = (e: Emergency) => e.status === 'active'
 
 export const EMERGENCY_STATUS_LABEL: Record<string, string> = {
-  active: 'Đang phát khẩn cấp', expired: 'Đã hết hạn, đã khôi phục', cancelled: 'Đã hủy, đã khôi phục', failed: 'Lỗi',
+  active: 'Đang phát khẩn cấp', expired: 'Đã hết hạn', cancelled: 'Đã hủy', failed: 'Lỗi',
 }
 export const TARGET_STATUS_LABEL: Record<string, string> = {
+  queued: 'Đang chờ gửi', sent: 'Đã gửi', acknowledged: 'Đã nhận', restored: 'Đã khôi phục', expired: 'Hết hạn',
   pending: 'Đang gửi lệnh', active: 'Đang hiển thị', failed: 'Lỗi', recovered: 'Đã khôi phục',
 }
 
 export function normalizeEmergency(raw: unknown): Emergency {
   const r = asRecord(raw)
-  const emergencyId = asString(r && pick(r, 'emergency_id', 'emergencyId'))
-  if (!r || !emergencyId) throw new Error('Phản hồi khẩn cấp không đúng hợp đồng: thiếu emergency_id')
-  const str = (a: string, b: string) => asString(pick(r, a, b))
-  const num = (a: string, b: string) => asNumber(pick(r, a, b))
+  const emergencyId = asString(r?.broadcastId ?? r?.emergencyId ?? r?.emergency_id)
+  if (!r || !emergencyId) throw new Error('Phản hồi khẩn cấp thiếu broadcastId')
+  const startedAt = asString(r.activatedAt ?? r.startedAt ?? r.started_at)
   return {
-    emergencyId, siteId: str('site_id', 'siteId'), status: str('status', 'status') ?? 'unknown', severityLevel: str('severity_level', 'severityLevel'),
-    emergencyReason: str('emergency_reason', 'emergencyReason'), message: str('message', 'message'), ttlSeconds: num('ttl_seconds', 'ttlSeconds'),
-    ttlRequestedSeconds: num('ttl_requested_seconds', 'ttlRequestedSeconds'), approvalAuthority: str('approval_authority', 'approvalAuthority'),
-    operatorId: str('operator_id', 'operatorId'), startedAt: str('started_at', 'startedAt'), expiresAt: str('expires_at', 'expiresAt'),
-    cancelledAt: str('cancelled_at', 'cancelledAt'), serverTime: str('server_time', 'serverTime'), remainingSeconds: num('remaining_seconds', 'remainingSeconds'),
-    targets: asArray(r.targets).flatMap(x => {
+    emergencyId, title: asString(r.title), siteId: asString(r.siteId ?? r.site_id), tenantId: asString(r.tenantId ?? r.tenant_id),
+    status: asString(r.status)?.toLowerCase() ?? 'unknown',
+    severityLevel: asString(r.severity ?? r.severityLevel ?? r.severity_level)?.toLowerCase() ?? null,
+    emergencyReason: asString(r.reason ?? r.emergencyReason ?? r.emergency_reason),
+    message: asString(r.message), ttlSeconds: asNumber(r.ttlSeconds ?? r.ttl_seconds),
+    ttlRequestedSeconds: asNumber(r.ttlRequestedSeconds ?? r.ttl_requested_seconds),
+    approvalAuthority: asString(r.authorityName ?? r.approvalAuthority ?? r.approval_authority),
+    operatorId: asString(r.requestedBy ?? r.operatorId ?? r.operator_id),
+    verifiedBy: asString(r.verifiedBy), authMethod: asString(r.authMethod), startedAt,
+    expiresAt: asString(r.expiresAt ?? r.expires_at), cancelledAt: asString(r.endedAt ?? r.cancelledAt ?? r.cancelled_at),
+    serverTime: asString(r.serverTime ?? r.server_time),
+    remainingSeconds: asNumber(r.remainingTtlSeconds ?? r.remainingSeconds ?? r.remaining_seconds),
+    targets: asArray(r.targets).map(x => {
       const t = asRecord(x)
-      const targetId = asString(t && pick(t, 'target_id', 'targetId'))
-      return t && targetId ? [{ targetId, status: asString(t.status) ?? 'unknown', latencySeconds: asNumber(pick(t, 'latency_seconds', 'latencySeconds')) }] : []
+      const targetId = asString(t?.assetId ?? t?.targetId ?? t?.target_id)
+      if (!t || !targetId) throw new Error('Thiếu mã màn hình trong phản hồi khẩn cấp')
+      const status = asString(t.state ?? t.status) ?? 'unknown'
+      return { targetId, status, latencySeconds: asNumber(t.latencySeconds ?? t.latency_seconds) }
     }),
   }
 }
@@ -99,7 +103,7 @@ export function elapsedFraction(e: Emergency, remainingSeconds: number): number 
 
 /** Thời gian từ lúc phát đến khi màn hình cuối cùng hiển thị; null nếu chưa đủ màn hình hiển thị. */
 export function broadcastLatency(e: Emergency): { seconds: number; withinTarget: boolean } | null {
-  if (!e.targets.length || e.targets.some(t => t.status === 'pending' || t.status === 'failed')) return null
+  if (!e.targets.length || e.targets.some(t => t.status !== 'active')) return null
   const values = e.targets.map(t => t.latencySeconds).filter((x): x is number => x != null)
   if (values.length !== e.targets.length) return null
   const seconds = Math.max(...values)
@@ -108,14 +112,23 @@ export function broadcastLatency(e: Emergency): { seconds: number; withinTarget:
 
 /* ------------------------------------------------------------------------- biểu mẫu */
 export type EmergencyForm = {
+  title: string; method: 'totp' | 'dual'; mfaCode: string; secondaryUsername: string; secondaryPassword: string
   severityLevel: string; emergencyReason: string; message: string; ttlSeconds: number; approvalAuthority: string; targetIds: string[]; confirmed: boolean
 }
 export const emptyEmergencyForm = (): EmergencyForm => ({
+  title: '', method: 'totp', mfaCode: '', secondaryUsername: '', secondaryPassword: '',
   severityLevel: 'critical', emergencyReason: '', message: '', ttlSeconds: TTL_OPTIONS[0].seconds, approvalAuthority: '', targetIds: [], confirmed: false,
 })
 
 export function validateEmergencyForm(f: EmergencyForm): Record<string, string> {
   const e: Record<string, string> = {}
+  if (!f.title.trim() || f.title.trim().length > 120) e.title = 'Nhập tiêu đề từ 1 đến 120 ký tự'
+  if (f.method === 'totp') {
+    if (!/^\d{6}$/.test(f.mfaCode.replace(/\s/g, ''))) e.mfaCode = 'Cần mã TOTP 6 chữ số'
+  } else {
+    if (!f.secondaryUsername.trim()) e.secondaryUsername = 'Nhập tài khoản người xác nhận'
+    if (!f.secondaryPassword) e.secondaryPassword = 'Cần mật khẩu người xác nhận'
+  }
   if (!SEVERITIES.some(s => s.value === f.severityLevel)) e.severityLevel = 'Chọn mức độ'
   const reason = f.emergencyReason.trim()
   if (reason.length < 5) e.emergencyReason = 'Nhập lý do (ít nhất 5 ký tự): căn cứ ra lệnh khẩn cấp'
@@ -125,7 +138,7 @@ export function validateEmergencyForm(f: EmergencyForm): Record<string, string> 
   else if (msg.length > 200) e.message = 'Tối đa 200 ký tự để vừa màn hình'
   const auth = f.approvalAuthority.trim()
   if (auth.length < 2) e.approvalAuthority = 'Nhập cơ quan / người có thẩm quyền ra lệnh (ghi vào nhật ký kiểm toán)'
-  else if (auth.length > 200) e.approvalAuthority = 'Tối đa 200 ký tự'
+  else if (auth.length > 160) e.approvalAuthority = 'Tối đa 160 ký tự'
   if (!TTL_OPTIONS.some(o => o.seconds === f.ttlSeconds)) e.ttlSeconds = 'Chọn thời gian hiệu lực'
   if (!f.targetIds.length) e.targetIds = 'Chọn ít nhất một màn hình LED'
   if (!f.confirmed) e.confirmed = 'Cần xác nhận có lệnh của cơ quan có thẩm quyền'
@@ -133,9 +146,13 @@ export function validateEmergencyForm(f: EmergencyForm): Record<string, string> 
 }
 
 export function formToBody(f: EmergencyForm): Record<string, unknown> {
+  if (Object.keys(validateEmergencyForm(f)).length) throw new Error('Chưa đủ thông tin hoặc chưa xác nhận phát')
   return {
-    severity_level: f.severityLevel, emergency_reason: f.emergencyReason.trim(), message: f.message.trim(), ttl_seconds: f.ttlSeconds,
-    approval_authority: f.approvalAuthority.trim(), target_ids: f.targetIds,
+    title: f.title.trim(), message: f.message.trim(), severity: f.severityLevel.toUpperCase(),
+    reason: f.emergencyReason.trim(), ttlSeconds: f.ttlSeconds, authorityName: f.approvalAuthority.trim(),
+    targetIds: f.targetIds, confirmOverride: f.confirmed,
+    ...(f.method === 'totp' ? { mfaCode: f.mfaCode.replace(/\s/g, '') }
+      : { secondaryUsername: f.secondaryUsername.trim(), secondaryPassword: f.secondaryPassword }),
   }
 }
 

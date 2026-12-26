@@ -1,8 +1,12 @@
+import { Activity, ChartNoAxesCombined, ClipboardList, LayoutDashboard, Lightbulb, LogOut, MapPinned, MonitorPlay, RadioTower, Siren, TriangleAlert } from 'lucide-react'
+import Overview from './Overview'
+import { displayState, isDemo, localTime } from './observation'
+import Audit from './Audit'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { NavLink, Navigate, Route, Routes } from 'react-router-dom'
-import { alertsPath, assetKey, clearSession, emergencyPath, errorText, isNotImplemented, listAlerts, listAssets, listEmergencies, listLedScreens, login, scopesOf, setUnauthorizedHandler } from './api'
+import { Link, NavLink, Navigate, Route, Routes, useLocation } from 'react-router-dom'
+import { alertsPath, filters, assetKey, endSession, emergencyPath, errorText, isNotImplemented, listAlerts, listAllAssets, listEmergencies, login, scopesOf, setUnauthorizedHandler } from './api'
 import type { Asset, User } from './api'
 import { groupActiveByAsset, isActive as isAlertActive } from './alertModel'
 import type { AlertItem } from './alertModel'
@@ -21,15 +25,17 @@ import type { EmergencyFeed } from './Emergency'
 import LedPage from './Led'
 
 const nav = [
-  ['/', 'Tổng quan', '01'],
-  ['/gis', 'Bản đồ GIS', '02'],
-  ['/dimming', 'Điều khiển chiếu sáng', '03'],
-  ['/energy', 'Giám sát năng lượng', '04'],
-  ['/alerts', 'Cảnh báo AI', '05'],
-  ['/led', 'Nội dung LED', '06'],
-  ['/emergency', 'Phát khẩn cấp', '07'],
-  ['/diagnostics', 'Kiểm tra đồng bộ API', '08'],
-]
+  ['/', 'Tổng quan', LayoutDashboard],
+  ['/gis', 'Bản đồ GIS', MapPinned],
+  ['/dimming', 'Điều khiển chiếu sáng', Lightbulb],
+  ['/energy', 'Giám sát năng lượng', ChartNoAxesCombined],
+  ['/alerts', 'Cảnh báo AI', TriangleAlert],
+  ['/led', 'Nội dung LED', MonitorPlay],
+  ['/emergency', 'Phát khẩn cấp', Siren],
+  ['/diagnostics', 'Kiểm tra đồng bộ API', Activity],
+  ['/audit', 'Nhật ký kiểm toán', ClipboardList],
+] as const
+
 
 function Login({ onLogin, expired }: { onLogin: (u: User) => void; expired: boolean }) {
   const [username, setUsername] = useState('')
@@ -51,38 +57,40 @@ function Login({ onLogin, expired }: { onLogin: (u: User) => void; expired: bool
   }
 
   return (
-    <div className="login-shell">
+    <div className="login-shell" role="main">
       <form className="panel login" onSubmit={submit}>
         <p className="eyebrow">PCCOM / SMART CITY OPERATIONS</p>
         <h1>Operations Console</h1>
-        <p className="muted">Đăng nhập tài khoản Backend Staging</p>
+        <p className="muted">Đăng nhập bằng tài khoản vận hành</p>
         <label className="field">Tài khoản<input autoComplete="username" required value={username} onChange={e => setUsername(e.target.value)} /></label>
         <label className="field">Mật khẩu<input type="password" autoComplete="current-password" required value={password} onChange={e => setPassword(e.target.value)} /></label>
         {expired && !error && <p role="alert" className="bad">Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.</p>}
         {error && <p role="alert" className="bad">{error}</p>}
         <button className="primary" disabled={busy}>{busy ? 'Đang đăng nhập…' : 'Đăng nhập'}</button>
-        <small className="muted">Không dùng tài khoản mô phỏng. Token lưu trong bộ nhớ phiên.</small>
+        <small className="muted">Phiên đăng nhập kết thúc khi bạn tải lại trang.</small>
       </form>
     </div>
   )
 }
 
-function AssetTable({ assets }: { assets: Asset[] }) {
+function AssetTable({ assets, alertsByAsset }: { assets: Asset[]; alertsByAsset?: AlertMap }) {
   return (
-    <div className="table-wrap">
+    <div className="table-wrap" role="region" aria-label="Danh sách đèn và liên kết điều khiển" tabIndex={0} id="devices">
       <table>
         <thead>
-          <tr><th>Mã đèn</th><th>Vị trí / mạch</th><th>Trạng thái</th><th>Độ sáng</th><th>Công suất (W)</th><th>Telemetry cuối</th></tr>
+          <tr><th>Mã đèn</th><th>Vị trí / mạch</th><th>Trạng thái</th><th>Độ sáng</th><th>Công suất (W)</th><th>Bản tin cuối (UTC+7)</th><th>Cảnh báo AI</th><th>Thao tác</th></tr>
         </thead>
         <tbody>
           {assets.map(a => (
             <tr key={assetKey(a)}>
-              <td><strong>{a.asset_code}</strong><small className="block muted">{a.asset_id.slice(0, 8)}</small></td>
+              <td><strong>{a.asset_code}</strong>{isDemo(a) && <small className="amber block">DEMO</small>}<small className="block muted">{a.asset_id.slice(0, 8)}</small></td>
               <td>{a.location_name || '—'}<small className="block muted">{a.circuit_code || 'Chưa gán mạch'}</small></td>
-              <td><Status asset={a} />{a.fault_code && a.status === 'fault' && <small className="block bad">{a.fault_code}</small>}</td>
+              <td><Status asset={a} />{a.fault_code && a.status === 'degraded' && <small className="block bad">{a.fault_code}</small>}</td>
               <td>{a.brightness == null ? '—' : `${a.brightness}%`}</td>
               <td>{a.power_w == null ? '—' : Number(a.power_w).toFixed(1)}</td>
-              <td>{a.last_seen ? new Date(a.last_seen).toLocaleString('vi-VN') : '—'}</td>
+              <td>{localTime(a.last_seen)}</td>
+              <td>{alertsByAsset ? alertsByAsset.get(a.asset_id)?.map(x => x.fault_code ?? x.raw_fault).join(', ') || 'Không có' : 'Chưa rõ'}</td>
+              <td><Link className="text-link" to={'/dimming?asset=' + encodeURIComponent(assetKey(a))}>Điều khiển<span className="sr-only"> {a.asset_code}</span></Link></td>
             </tr>
           ))}
         </tbody>
@@ -99,7 +107,7 @@ function StatusFeed({ events }: { events: StatusEvent[] }) {
       <h3>Thay đổi trạng thái gần đây</h3>
       {!events.length
         ? <p className="muted">Chưa ghi nhận thay đổi kể từ khi mở trang (cập nhật theo chu kỳ polling 5 giây).</p>
-        : <ul className="events">{events.map(ev => (
+        : <ul className="events" tabIndex={0} aria-label="Thay đổi gần đây">{events.map(ev => (
             <li key={`${ev.key}-${ev.at}-${ev.to}`}>
               <span className="muted">{new Date(ev.at).toLocaleTimeString('vi-VN')}</span>
               <strong>{ev.name}</strong>
@@ -118,77 +126,58 @@ function GIS({ assets, events, alertsByAsset }: { assets: Asset[]; events: Statu
   const [search, setSearch] = useState('')
   const [status, setStatus] = useState('')
   const filtered = assets.filter(a =>
-    (!status || a.status === status) &&
+    (!status || displayState(a) === status) &&
     `${a.asset_code} ${a.location_name || ''} ${a.circuit_code || ''}`.toLowerCase().includes(search.toLowerCase()))
 
   return (
     <section>
       <div className="section-title">
         <div>
-          <p className="eyebrow">GEOGRAPHIC INFORMATION SYSTEM</p>
-          <h2>Bản đồ cột đèn Pilot</h2>
+          <p className="eyebrow">VỊ TRÍ VÀ TRẠNG THÁI</p>
+          <h2>Bản đồ cột đèn</h2>
         </div>
         <div className="controls">
-          <input aria-label="Tìm cột đèn" placeholder="Tìm mã đèn, vị trí…" value={search} onChange={e => setSearch(e.target.value)} />
-          <select aria-label="Trạng thái" value={status} onChange={e => setStatus(e.target.value)}>
+          <label className="filter">Tìm cột đèn<input placeholder="Tìm mã đèn, vị trí…" value={search} onChange={e => setSearch(e.target.value)} /></label>
+          <div className="filter"><label htmlFor="gis-state">Trạng thái</label><select id="gis-state" value={status} onChange={e => setStatus(e.target.value)}>
             <option value="">Tất cả trạng thái</option>
             {Object.entries(labels).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
-          </select>
+          </select></div>
         </div>
       </div>
-      <div className="panel"><MapView assets={filtered} alertsByAsset={alertsByAsset} /></div>
+      <div className="panel">
+        <a className="text-link mb-3" href="#devices">Đi tới danh sách và điều khiển đèn</a>
+        <MapView assets={filtered} alertsByAsset={alertsByAsset} /></div>
       <StatusFeed events={events} />
       <div className="panel mt-4">
         <h3>Danh sách thiết bị ({filtered.length})</h3>
-        <AssetTable assets={filtered} />
+        <p className="muted">Dùng phím mũi tên để cuộn bảng và phím Tab để đến liên kết điều khiển.</p>
+        <AssetTable assets={filtered} alertsByAsset={alertsByAsset} />
       </div>
-    </section>
-  )
-}
-
-function Overview({ assets, loaded, alertCount, alertsByAsset }: { assets: Asset[]; loaded: boolean; alertCount: number | null; alertsByAsset?: AlertMap }) {
-  const cards = [
-    ['Tổng cột đèn', assets.length, ''],
-    ['Online', assets.filter(a => a.status === 'online').length, 'good'],
-    ['Lỗi', assets.filter(a => a.status === 'fault').length, 'bad'],
-    ['Mất kết nối', assets.filter(a => a.status === 'offline').length, 'muted'],
-  ] as const
-
-  return (
-    <section>
-      <div className="section-title">
-        <div>
-          <p className="eyebrow">PCCOM / TRUNG TÂM ĐIỀU HÀNH</p>
-          <h2>Tổng quan vận hành</h2>
-        </div>
-      </div>
-      <div className="grid grid-cols-2 lg:grid-cols-5 gap-4 mb-4">
-        {cards.map(([name, value, cls]) => (
-          <div className="panel" key={name}>
-            <p className="muted">{name}</p>
-            <strong className={`big ${cls}`}>{loaded ? value : '—'}</strong>
-            <small className="muted block">Thiết bị trong phạm vi API</small>
-          </div>
-        ))}
-        <div className="panel">
-          <p className="muted">Cảnh báo AI</p>
-          <strong className={`big ${alertCount ? 'bad' : ''}`}>{alertCount == null ? '—' : alertCount}</strong>
-          <small className="muted block">{alertCount == null ? 'Chưa có dữ liệu từ API cảnh báo' : 'Đang hiệu lực (F01–F04)'}</small>
-        </div>
-      </div>
-      <div className="panel mb-4">
-        <h3>Vị trí và trạng thái Pilot</h3>
-        <MapView assets={assets} alertsByAsset={alertsByAsset} />
-      </div>
-      <Energy assets={assets} />
     </section>
   )
 }
 
 function Console({ user, onLogout }: { user: User; onLogout: () => void }) {
-  const q = useQuery({ queryKey: ['assets'], queryFn: ({ signal }) => listAssets(signal), refetchInterval: 5000 })
-  const assets = q.data || []
-  const stale = q.isError || q.isPending || !q.dataUpdatedAt || Date.now() - q.dataUpdatedAt > 15000
+  const location = useLocation()
+  const main = useRef<HTMLElement>(null)
+  const [expiredRead, setExpiredRead] = useState(0)
+  const links = nav.filter(([path]) => path !== '/audit' || user.permissions?.includes('audit:read'))
+  const title = links.find(([path]) => path === location.pathname)?.[1] ?? 'Tổng quan'
+  useEffect(() => {
+    document.title = title + ' · PCCOM'
+    main.current?.focus({ preventScroll: true })
+    window.scrollTo(0, 0)
+    return () => { document.title = 'PCCOM Smart City' }
+  }, [title, location.pathname, location.search])
+
+  const q = useQuery({ queryKey: ['assets'], queryFn: ({ signal }) => listAllAssets(signal), refetchInterval: 5000 })
+  const assets = useMemo(() => (q.data ?? []).filter(a => a.kind === 'lighting'), [q.data])
+  useEffect(() => {
+    if (!q.dataUpdatedAt) return
+    const id = window.setTimeout(() => setExpiredRead(q.dataUpdatedAt), Math.max(0, q.dataUpdatedAt + 15000 - Date.now()))
+    return () => window.clearTimeout(id)
+  }, [q.dataUpdatedAt])
+  const stale = q.isError || q.isPending || !q.dataUpdatedAt || expiredRead === q.dataUpdatedAt || Date.now() - q.dataUpdatedAt >= 15000
 
   // Cảnh báo AI: poll 10 giây; dừng poll tự động khi backend chưa có endpoint (404/405/501).
   const aq = useQuery({
@@ -210,11 +199,16 @@ function Console({ user, onLogout }: { user: User; onLogout: () => void }) {
   const alertCount = aq.data ? aq.data.filter(isAlertActive).length : null
 
   // Màn hình LED ngoài trời (kind = led): dùng chung cho trang Nội dung LED và Phát khẩn cấp.
-  const lq = useQuery({ queryKey: ['led-screens'], queryFn: ({ signal }) => listLedScreens(signal), refetchInterval: 15000 })
-  const screens = useMemo(() => lq.data ?? [], [lq.data])
+  const screens = useMemo(() => (q.data ?? []).filter(a => a.kind === 'led'), [q.data])
 
   // Phát khẩn cấp: poll 10 giây, tăng lên 2 giây khi có lệnh đang phát; dừng khi backend chưa có endpoint.
-  const emergencyScopes = useMemo(() => scopesOf([...(q.data ?? []), ...screens]), [q.data, screens])
+  const emergencyScopes = useMemo(() => {
+    const permitted = (user.scopes ?? []).filter(s => s.tenant_id && s.site_id &&
+      (!filters.tenant_id || s.tenant_id === filters.tenant_id) &&
+      (!filters.site_id || s.site_id === filters.site_id))
+    return (q.data ? scopesOf(q.data) : permitted).sort((a, b) =>
+      (a.tenant_id + a.site_id).localeCompare(b.tenant_id + b.site_id))
+  }, [q.data, user.scopes])
   const emergencyScopeKey = emergencyScopes.map(sc => `${sc.tenant_id}/${sc.site_id}`).join(',')
   const eq = useQuery({
     queryKey: ['emergency', emergencyScopeKey],
@@ -239,35 +233,38 @@ function Console({ user, onLogout }: { user: User; onLogout: () => void }) {
   const previous = useRef<Asset[] | undefined>(undefined)
   useEffect(() => {
     if (!q.data) return
-    const changed = diffStatuses(previous.current, q.data, q.dataUpdatedAt)
-    previous.current = q.data
+    const changed = diffStatuses(previous.current, assets, q.dataUpdatedAt)
+    previous.current = assets
     if (changed.length) setEvents(old => [...changed, ...old].slice(0, 30))
-  }, [q.data, q.dataUpdatedAt])
+  }, [q.data, q.dataUpdatedAt, assets])
 
   return (
     <div className="shell">
+      <a className="skip" href="#main" onClick={event => { event.preventDefault(); main.current?.focus(); window.scrollTo(0, 0) }}>Bỏ qua điều hướng</a>
       <header className="top">
-        <div><strong className="brand">PCCOM</strong><span className="muted product"> SMART CITY OPERATIONS</span></div>
+        <h1 className="brand"><RadioTower size={25} aria-hidden />PCCOM<span className="product">Operations Console</span></h1>
         <div className="top-actions">
-          <span className={stale ? 'bad' : 'good'}>{q.isPending ? 'Đang kết nối' : stale ? 'API chưa đồng bộ' : '● API Staging'}</span>
+          <span className={stale ? 'bad' : 'good'}>{q.isPending ? 'Đang kết nối' : stale ? 'API chưa đồng bộ' : '● API sẵn sàng'}</span>
           <span className="muted">{user.roles.join(', ')}</span>
-          <button onClick={onLogout}>Đăng xuất</button>
+          <button onClick={onLogout}><LogOut size={16} aria-hidden /> Đăng xuất</button>
         </div>
       </header>
       <aside>
-        <p className="eyebrow">ĐIỀU HÀNH TRUNG TÂM</p>
-        {nav.map(([path, label, num]) => (
-          <NavLink end={path === '/'} key={path} to={path} className={({ isActive }) => (isActive ? 'nav active' : 'nav')}>
-            <span>{num}</span>{label}
-            {path === '/alerts' && !!alertCount && <em className="count">{alertCount}</em>}
-            {path === '/emergency' && activeEmergencies.length > 0 && <em className="count">{activeEmergencies.length}</em>}
-          </NavLink>
-        ))}
-        <p className="eyebrow mt-6">NGOÀI PHẠM VI W7-FE</p>
-        <p className="muted side-note">Lịch chiếu sáng · Hiện trường: chưa có API tương ứng trong gói backend.</p>
+        <nav aria-label="Điều hành trung tâm">
+          <p className="eyebrow">ĐIỀU HÀNH</p>
+          {links.map(([path, label, Icon]) => (
+            <NavLink end={path === '/'} key={path} to={path} className={({ isActive }) => isActive ? 'nav active' : 'nav'}>
+              <Icon size={18} aria-hidden />{label}
+              {path === '/alerts' && !!alertCount && <em className="count">{alertCount}</em>}
+              {path === '/emergency' && activeEmergencies.length > 0 && <em className="count">{activeEmergencies.length}</em>}
+            </NavLink>
+          ))}
+        </nav>
       </aside>
-      <main>
-        <EmergencyBanner active={activeEmergencies} receivedAt={eq.dataUpdatedAt} />
+      <main id="main" ref={main} aria-label={title} tabIndex={-1}>
+        <EmergencyBanner active={activeEmergencies} receivedAt={eq.dataUpdatedAt} failed={eq.isError} />
+        {!q.isError && !q.isPending && stale && <p role="alert" className="notice error">Dữ liệu thiết bị quá 15 giây. Tạm khóa điều khiển.</p>}
+        {aq.isError && location.pathname !== '/alerts' && <p role="alert" className="notice error">Chưa cập nhật được cảnh báo AI. <Link className="text-link" to="/alerts">Kiểm tra cảnh báo</Link></p>}
         {q.isError && (
           <div role="alert" className="notice error">
             {errorText(q.error)} {q.data ? '· Đang hiển thị dữ liệu cũ, khóa điều khiển.' : ''}
@@ -276,19 +273,20 @@ function Console({ user, onLogout }: { user: User; onLogout: () => void }) {
         )}
         {q.isPending && <div role="status" className="notice">Đang truy vấn thiết bị từ backend…</div>}
         <Routes>
-          <Route index element={<Overview assets={assets} loaded={!!q.data} alertCount={alertCount} alertsByAsset={aq.data ? alertsByAsset : undefined} />} />
+          <Route index element={<Overview assets={assets} screens={screens} updatedAt={q.dataUpdatedAt} alertCount={alertCount} alertsByAsset={aq.data ? alertsByAsset : undefined} />} />
           <Route path="gis" element={<GIS assets={assets} events={events} alertsByAsset={aq.data ? alertsByAsset : undefined} />} />
-          <Route path="dimming" element={<Dimming assets={assets} allowed={user.roles.some(r => r === 'ADMIN' || r === 'OPERATOR')} stale={stale} />} />
+          <Route path="dimming" element={<Dimming assets={assets} user={user} stale={stale} />} />
           <Route path="energy" element={<Energy assets={assets} />} />
           <Route path="alerts" element={<Alerts assets={assets} feed={feed} />} />
-          <Route path="led" element={<LedPage user={user} screens={screens} activeEmergencies={activeEmergencies} emergencyReceivedAt={eq.dataUpdatedAt} />} />
-          <Route path="emergency" element={<EmergencyPage user={user} screens={screens} feed={emergencyFeed} />} />
+          <Route path="led" element={<LedPage user={user} screens={screens} activeEmergencies={activeEmergencies} />} />
+          <Route path="emergency" element={<EmergencyPage key={location.search} user={user} screens={screens} feed={emergencyFeed} />} />
+          {user.permissions?.includes('audit:read') && <Route path="audit" element={<Audit user={user} />} />}
           <Route path="diagnostics" element={<DiagnosticsPage user={user} />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
         <footer>
-          <span>Polling: thiết bị 5 giây · cảnh báo 10 giây · khẩn cấp 2–10 giây · Không sử dụng mock data</span>
-          <span>API đồng bộ: {q.dataUpdatedAt ? new Date(q.dataUpdatedAt).toLocaleTimeString('vi-VN') : '—'} <button onClick={() => q.refetch()} disabled={q.isFetching}>Làm mới</button></span>
+          <span>Polling: thiết bị 5 giây · cảnh báo 10 giây · khẩn cấp 2–10 giây</span>
+          <span>Đọc thiết bị lúc {localTime(q.dataUpdatedAt || null)} (UTC+7) <button onClick={() => !q.isFetching && q.refetch()} aria-disabled={q.isFetching}>Làm mới thiết bị</button></span>
         </footer>
       </main>
     </div>
@@ -306,7 +304,7 @@ export default function App() {
   }, [qc])
 
   function logout() {
-    clearSession()
+    void endSession().catch(() => setExpired(true))
     qc.clear()
     setExpired(false)
     setUser(null)

@@ -1,10 +1,3 @@
-/**
- * Cảnh báo dị thường F01–F04 từ AI Inference Service (qua Backend API).
- *
- * LƯU Ý: tại thời điểm viết, Backend Staging CHƯA có API cảnh báo. Hợp đồng dưới đây là
- * đề xuất (xem docs/ui/ALERTS_API_PROPOSAL.md). File này chỉ chứa logic thuần, không gọi mạng.
- */
-
 /** Danh mục lỗi theo docs/ai/FAULT_TAXONOMY.md. Đây là tài liệu tham chiếu, không phải dữ liệu cảnh báo. */
 export const FAULTS = {
   F01: { label: 'Mất nguồn / hỏng driver', rule: 'V = 0 hoặc I = 0 khi rơ-le ON và lệnh dimming > 0' },
@@ -16,7 +9,7 @@ export const FAULTS = {
 export type FaultCode = keyof typeof FAULTS
 export const FAULT_CODES = Object.keys(FAULTS) as FaultCode[]
 export type AlertStatus = 'open' | 'acknowledged' | 'resolved'
-export type Severity = 'info' | 'warning' | 'critical'
+export type Severity = 'info' | 'warning' | 'high' | 'critical'
 
 export type AlertItem = {
   alert_id: string
@@ -35,7 +28,7 @@ export type AlertItem = {
   message: string | null
 }
 
-const SEVERITIES: Severity[] = ['info', 'warning', 'critical']
+const SEVERITIES: Severity[] = ['info', 'warning', 'high', 'critical']
 const STATUSES: AlertStatus[] = ['open', 'acknowledged', 'resolved']
 
 const asRecord = (v: unknown): Record<string, unknown> | null =>

@@ -1,12 +1,13 @@
-import { Fragment, useEffect, useMemo } from 'react'
+import { Fragment, useState, useEffect, useMemo } from 'react'
 import { Link } from 'react-router-dom'
 import { MapContainer, TileLayer, CircleMarker, Popup, useMap } from 'react-leaflet'
 import { assetKey } from './api'
 import type { Asset } from './api'
 import type { AlertItem } from './alertModel'
 
-export const labels = { online: 'Online', fault: 'Lỗi', offline: 'Mất kết nối' }
-const colors = { online: '#36d9ab', fault: '#ff6475', offline: '#8795aa' }
+import { stateLabels as labels, displayState, localTime } from './observation'
+export { labels }
+const colors = { online: '#36d9ab', degraded: '#ff6475', offline: '#8795aa', unknown: '#c2adff', never: '#ffcc75' }
 const ALERT_RING = '#ffb454'
 
 export const hasPosition = (a: Asset) =>
@@ -18,14 +19,18 @@ function Fit({ coords }: { coords: [number, number][] }) {
   const map = useMap()
   const signature = JSON.stringify(coords)
   useEffect(() => {
+    const container = map.getContainer()
+    container.setAttribute('aria-label', 'Bản đồ vị trí cột đèn')
+    container.setAttribute('role', 'group')
     const points = JSON.parse(signature) as [number, number][]
-    if (points.length) map.fitBounds(points, { padding: [35, 35], maxZoom: 16 })
+    if (points.length) map.fitBounds(points, { padding: [35, 35], maxZoom: 16, animate: false })
   }, [map, signature])
   return null
 }
 
 export function Status({ asset }: { asset: Asset }) {
-  return <span className={`status ${asset.status}`}><i />{labels[asset.status] || 'Chưa rõ'}</span>
+  const state = displayState(asset)
+  return <span className={'status ' + (state === 'never' ? 'offline never' : state)}><i />{labels[state] || 'Chưa rõ'}</span>
 }
 
 type Props = {
@@ -35,17 +40,19 @@ type Props = {
 }
 
 export default function MapView({ assets, alertsByAsset }: Props) {
+  const [tileFailed, setTileFailed] = useState(false)
   const located = useMemo(() => assets.filter(hasPosition), [assets])
   const coords = located.map(a => [a.latitude!, a.longitude!] as [number, number])
   const alertedCount = located.filter(a => alertsByAsset?.has(a.asset_id)).length
 
   return (
     <>
-      <div className="map-frame">
-        <MapContainer center={[16.0678, 108.22]} zoom={12} scrollWheelZoom style={{ height: '100%', width: '100%' }}>
+      {located.length > 0 && <div className="map-frame" role="region" aria-label="Bản đồ đèn. Dùng phím mũi tên để di chuyển và phím cộng hoặc trừ để thu phóng.">
+        <MapContainer zoomAnimation={false} center={coords[0]} zoom={12} scrollWheelZoom={false} style={{ height: '100%', width: '100%' }}>
           <TileLayer
             attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
-            url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
+            url={import.meta.env.VITE_MAP_TILE_URL || 'https://tile.openstreetmap.org/{z}/{x}/{y}.png'}
+            eventHandlers={{ tileerror: () => setTileFailed(true) }}
           />
           <Fit coords={coords} />
           {located.map(a => {
@@ -57,13 +64,13 @@ export default function MapView({ assets, alertsByAsset }: Props) {
                     pathOptions={{ color: ALERT_RING, weight: 3, fill: false }} />
                 )}
                 <CircleMarker center={[a.latitude!, a.longitude!]} radius={8}
-                  pathOptions={{ color: '#13233d', weight: 2, fillColor: colors[a.status] || colors.offline, fillOpacity: 1 }}>
+                  pathOptions={{ color: '#13233d', weight: 2, fillColor: colors[displayState(a)] || colors.offline, fillOpacity: 1 }}>
                   <Popup>
                     <b>{a.asset_code}</b><br />
                     {a.location_name || 'Chưa có tên vị trí'}<br />
-                    {labels[a.status]}<br />
+                    {labels[displayState(a)]}<br />
                     Dimming thực tế: {a.brightness == null ? '—' : `${a.brightness}%`}<br />
-                    Telemetry: {a.last_seen ? new Date(a.last_seen).toLocaleString('vi-VN') : 'Chưa có'}<br />
+                    Nhận lúc (UTC+7) · {localTime(a.last_seen)}<br />
                     {alerts && <>Cảnh báo AI: {alerts.map(x => x.fault_code ?? x.raw_fault).join(', ')}<br /></>}
                     <Link to={`/dimming?asset=${encodeURIComponent(assetKey(a))}`}>Điều khiển độ sáng →</Link>
                   </Popup>
@@ -72,15 +79,18 @@ export default function MapView({ assets, alertsByAsset }: Props) {
             )
           })}
         </MapContainer>
-      </div>
+      </div>}
       <div className="legend">
         <span><i style={{ background: colors.online }} /> Online</span>
-        <span><i style={{ background: colors.fault }} /> Lỗi</span>
-        <span><i style={{ background: colors.offline }} /> Mất kết nối</span>
+        <span><i style={{ background: colors.degraded }} /> Degraded · Có lỗi</span>
+        <span><i style={{ background: colors.offline }} /> Offline · Mất kết nối</span>
+        {(['never','unknown'] as const).map(key => located.some(a => displayState(a) === key) &&
+          <span key={key}><i style={{ background: colors[key] }} /> {labels[key]}</span>)}
         {alertsByAsset && <span><i style={{ background: 'transparent', border: `2px solid ${ALERT_RING}` }} /> Có cảnh báo AI ({alertedCount})</span>}
         <span>{located.length}/{assets.length} có tọa độ</span>
       </div>
-      {!located.length && <p className="muted">Chưa có tọa độ Pilot từ API; không tạo marker giả.</p>}
+      {tileFailed && <p className="muted">Không tải được một số ô nền bản đồ. Vị trí thiết bị vẫn lấy từ API.</p>}
+      {!located.length && <p className="muted">Chưa có tọa độ cho các đèn trong phạm vi này.</p>}
     </>
   )
 }

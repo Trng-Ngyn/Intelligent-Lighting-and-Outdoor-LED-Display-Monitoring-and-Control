@@ -16,7 +16,7 @@ export type AlertsFeed = {
   path: string
 }
 
-const severityLabel: Record<Severity, string> = { critical: 'Nghiêm trọng', warning: 'Cảnh báo', info: 'Thông tin' }
+const severityLabel: Record<Severity, string> = { critical: 'Nghiêm trọng', high: 'Cao', warning: 'Cảnh báo', info: 'Thông tin' }
 const statusLabel: Record<AlertStatus, string> = { open: 'Mới', acknowledged: 'Đã xác nhận', resolved: 'Đã xử lý' }
 
 function formatTime(value: string | null) {
@@ -50,12 +50,12 @@ export default function Alerts({ assets, feed }: { assets: Asset[]; feed: Alerts
     <section>
       <div className="section-title">
         <div>
-          <p className="eyebrow">AI INFERENCE SERVICE / ANOMALY DETECTION</p>
+          <p className="eyebrow">GIÁM SÁT THIẾT BỊ</p>
           <h2>Cảnh báo dị thường F01–F04</h2>
         </div>
         <div className="controls">
           <span className="muted">Cập nhật: {feed.updatedAt ? new Date(feed.updatedAt).toLocaleTimeString('vi-VN') : '—'}</span>
-          <button onClick={feed.refetch} disabled={feed.isFetching}>Làm mới</button>
+          <button onClick={() => !feed.isFetching && feed.refetch()} aria-disabled={feed.isFetching} aria-label="Làm mới cảnh báo" >Làm mới</button>
         </div>
       </div>
 
@@ -63,7 +63,6 @@ export default function Alerts({ assets, feed }: { assets: Asset[]; feed: Alerts
         <div role="alert" className="notice error">
           <span>
             Backend Staging chưa có API cảnh báo AI (<code>GET {feed.path}</code> trả 404/405/501), nên chưa có cảnh báo nào để hiển thị.
-            Giao diện không tạo dữ liệu giả. Hợp đồng đề xuất: docs/ui/ALERTS_API_PROPOSAL.md.
           </span>
         </div>
       )}
@@ -84,19 +83,19 @@ export default function Alerts({ assets, feed }: { assets: Asset[]; feed: Alerts
 
       <div className="panel">
         <div className="controls">
-          <select aria-label="Trạng thái cảnh báo" value={view} onChange={e => setView(e.target.value as typeof view)}>
+          <label className="filter">Trạng thái cảnh báo<select aria-label="Trạng thái cảnh báo" value={view} onChange={e => setView(e.target.value as typeof view)}>
             <option value="active">Đang hiệu lực</option>
             <option value="resolved">Đã xử lý</option>
             <option value="all">Tất cả</option>
-          </select>
-          <select aria-label="Loại lỗi" value={fault} onChange={e => setFault(e.target.value)}>
+          </select></label>
+          <label className="filter">Loại lỗi<select aria-label="Loại lỗi" value={fault} onChange={e => setFault(e.target.value)}>
             <option value="">Tất cả loại (F01–F04)</option>
             {FAULT_CODES.map(code => <option key={code} value={code}>{code} · {FAULTS[code].label}</option>)}
-          </select>
-          <input aria-label="Tìm cảnh báo" placeholder="Tìm mã đèn, vị trí, nội dung…" value={search} onChange={e => setSearch(e.target.value)} />
+          </select></label>
+          <label className="filter">Tìm cảnh báo<input aria-label="Tìm cảnh báo" placeholder="Tìm mã đèn, vị trí, nội dung…" value={search} onChange={e => setSearch(e.target.value)} /></label>
           <span className="muted">{loaded ? `${rows.length}/${alerts.length} cảnh báo` : ''}</span>
         </div>
-        <div className="table-wrap">
+        <div className="table-wrap" role="region" tabIndex={0} aria-label="Chi tiết cảnh báo">
           <table>
             <thead>
               <tr><th>Phát hiện lúc</th><th>Cột đèn</th><th>Loại lỗi</th><th>Mức độ</th><th>Trạng thái</th><th>Độ tin cậy</th><th>Mô hình</th><th>Chi tiết</th></tr>

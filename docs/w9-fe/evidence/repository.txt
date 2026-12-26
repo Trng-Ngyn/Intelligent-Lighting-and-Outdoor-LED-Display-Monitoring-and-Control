@@ -1,0 +1,17 @@
+Local run with Python 3.12.16 and requirements-dev.txt
+Base bcb4e1e5f624ffddccc08ac81c8a1738ca50ef50
+
+$ python -m pip check
+No broken requirements found.
+$ python tools/run_ci_tests.py preflight
+Offline dialect, date-time and IANA timezone controls passed.
+$ python tools/run_ci_tests.py syntax
+JSON syntax OK
+$ python -m tools.run_ci_tests tests
+Ran 358 tests in 4.252s
+OK (skipped=25)
+{"PASS": 333, "SKIPPED": 25}
+$ python -m flake8 src/iot_protocol src/edge_simulator src/backend tools tests --count --select=E9,F63,F7,F82 --show-source --statistics
+0
+
+Local comparison with the repository workflow. GitHub Actions is pending a PR.
