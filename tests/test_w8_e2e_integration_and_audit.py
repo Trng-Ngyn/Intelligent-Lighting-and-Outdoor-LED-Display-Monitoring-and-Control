@@ -623,7 +623,7 @@ class _FakeConnection:
             ]
             return _FakeResult(rows[:1])
 
-        if "FROM lighting.assets a LEFT JOIN lighting.locations l" in sql:
+        if "FROM lighting.assets a LEFT JOIN lighting.ingestion_bindings b" in sql and "LEFT JOIN lighting.locations l" in sql:
             where_part = sql.rsplit("WHERE ", 1)[1].split(" ORDER BY", 1)[0]
             uid = _as_uuid(p[0])
             user_scopes = {(r["tenant_id"], r["site_id"]) for r in t["users_roles"] if r["user_id"] == uid}
@@ -640,6 +640,7 @@ class _FakeConnection:
                 rows = [a for a in rows if a["kind"] == kind]
             enriched = []
             for a in rows:
+                b = next((x for x in t["ingestion_bindings"] if x["asset_id"] == a["asset_id"]), {})
                 tel_rows = [
                     x for x in (t["telemetry_lighting"] + t["telemetry_led"])
                     if x["asset_id"] == a["asset_id"]
@@ -648,6 +649,7 @@ class _FakeConnection:
                 latest = tel_rows[0] if tel_rows else {}
                 enriched.append({
                     **a,
+                    "is_demo": b.get("is_demo"),
                     "source_time": latest.get("source_time"),
                     "received_time": latest.get("received_time"),
                     "power_w": latest.get("power_w"),
@@ -656,7 +658,7 @@ class _FakeConnection:
                 })
             return _FakeResult(enriched)
 
-        if "FROM lighting.assets a LEFT JOIN lighting.ingestion_bindings b" in sql and "WHERE a.asset_id = %s" in sql:
+        if "FROM lighting.assets a LEFT JOIN lighting.ingestion_bindings b" in sql and "WHERE a.asset_id = %s AND a.retired_at IS NULL" in sql and "EXISTS" not in sql:
             aid = _as_uuid(p[0])
             for a in t["assets"]:
                 if a["asset_id"] == aid and a["retired_at"] is None:
@@ -664,12 +666,13 @@ class _FakeConnection:
                     return _FakeResult([{**a, **b}])
             return _FakeResult([])
 
-        if sql.startswith("SELECT a.* FROM lighting.assets a WHERE "):
+        if sql.startswith("SELECT a.*, b.is_demo FROM lighting.assets a ") or sql.startswith("SELECT a.* FROM lighting.assets a WHERE "):
             aid = _as_uuid(p[0])
             uid = _as_uuid(p[1])
             user_scopes = {(r["tenant_id"], r["site_id"]) for r in t["users_roles"] if r["user_id"] == uid}
             rows = [
-                a for a in t["assets"]
+                {**a, "is_demo": next((x.get("is_demo") for x in t["ingestion_bindings"] if x["asset_id"] == a["asset_id"]), None)}
+                for a in t["assets"]
                 if a["asset_id"] == aid and a["retired_at"] is None and (a["tenant_id"], a["site_id"]) in user_scopes
             ]
             idx = 2
@@ -769,7 +772,10 @@ class _FakeConnection:
             t["led_contents"].append(row)
             return _FakeResult([row])
 
-        if sql == "SELECT * FROM lighting.led_contents WHERE content_id = %s AND tenant_id = %s AND site_id = %s":
+        if sql in (
+            "SELECT * FROM lighting.led_contents WHERE content_id = %s AND tenant_id = %s AND site_id = %s",
+            "SELECT * FROM lighting.led_contents WHERE content_id = %s AND tenant_id = %s AND site_id = %s FOR UPDATE",
+        ):
             cid, tid, sid = _as_uuid(p[0]), _as_uuid(p[1]), _as_uuid(p[2])
             return _FakeResult([c for c in t["led_contents"] if c["content_id"] == cid and c["tenant_id"] == tid and c["site_id"] == sid][:1])
 
@@ -1172,30 +1178,49 @@ class _FakeConnection:
 
         if "SELECT 1 FROM lighting.emergency_broadcasts b JOIN lighting.emergency_broadcast_targets t" in sql:
             aid, bid, check_now = _as_uuid(p[0]), _as_uuid(p[1]), p[2]
+            active_states = ("queued", "sent", "acknowledged", "active")
+            filter_target_state = "t.state IN ('queued', 'sent', 'acknowledged', 'active')" in sql
             for b in t["emergency_broadcasts"]:
                 if b["broadcast_id"] != bid and b["status"] == "active" and b["expires_at"] > check_now:
-                    if any(x["broadcast_id"] == b["broadcast_id"] and x["asset_id"] == aid for x in t["emergency_broadcast_targets"]):
+                    if any(
+                        x["broadcast_id"] == b["broadcast_id"]
+                        and x["asset_id"] == aid
+                        and (not filter_target_state or x["state"] in active_states)
+                        for x in t["emergency_broadcast_targets"]
+                    ):
                         return _FakeResult([{"?column?": 1}])
             return _FakeResult([])
 
         if "SELECT b.broadcast_id, t.previous_content_id" in sql:
             aid, bid, check_now = _as_uuid(p[0]), _as_uuid(p[1]), p[2]
+            active_states = ("queued", "sent", "acknowledged", "active")
+            filter_target_state = "t.state IN ('queued', 'sent', 'acknowledged', 'active')" in sql
             rows = []
             for b in t["emergency_broadcasts"]:
                 if b["broadcast_id"] != bid and b["status"] == "active" and b["expires_at"] > check_now:
                     for tg in t["emergency_broadcast_targets"]:
-                        if tg["broadcast_id"] == b["broadcast_id"] and tg["asset_id"] == aid:
+                        if (
+                            tg["broadcast_id"] == b["broadcast_id"]
+                            and tg["asset_id"] == aid
+                            and (not filter_target_state or tg["state"] in active_states)
+                        ):
                             rows.append({**tg, "broadcast_id": b["broadcast_id"], "activated_at": b["activated_at"]})
             rows.sort(key=lambda r: r["activated_at"], reverse=True)
             return _FakeResult(rows[:1])
 
         if "SELECT b.*, t.state AS target_state, t.override_command_id FROM lighting.emergency_broadcasts b" in sql:
             tid, sid, aid, check_now = _as_uuid(p[0]), _as_uuid(p[1]), _as_uuid(p[2]), p[3]
+            active_states = ("queued", "sent", "acknowledged", "active")
+            filter_target_state = "t.state IN ('queued', 'sent', 'acknowledged', 'active')" in sql
             rows = []
             for b in t["emergency_broadcasts"]:
                 if b["tenant_id"] == tid and b["site_id"] == sid and b["status"] == "active" and b["expires_at"] > check_now:
                     for tg in t["emergency_broadcast_targets"]:
-                        if tg["broadcast_id"] == b["broadcast_id"] and tg["asset_id"] == aid:
+                        if (
+                            tg["broadcast_id"] == b["broadcast_id"]
+                            and tg["asset_id"] == aid
+                            and (not filter_target_state or tg["state"] in active_states)
+                        ):
                             rows.append({**b, "target_state": tg["state"], "override_command_id": tg["override_command_id"]})
             rows.sort(key=lambda r: r["activated_at"], reverse=True)
             return _FakeResult(rows[:1])
@@ -1279,6 +1304,13 @@ class _FakeConnection:
             for x in t["emergency_broadcast_targets"]:
                 if x["broadcast_id"] == bid and x["asset_id"] == aid:
                     x.update({"state": "restored", "restore_command_id": cmd_id, "restored_at": now, "reason": reason})
+            return _FakeResult([])
+
+        if sql.startswith("UPDATE lighting.emergency_broadcast_targets SET state='failed'"):
+            reason, bid, aid = p[0], _as_uuid(p[1]), _as_uuid(p[2])
+            for x in t["emergency_broadcast_targets"]:
+                if x["broadcast_id"] == bid and x["asset_id"] == aid:
+                    x.update({"state": "failed", "reason": reason})
             return _FakeResult([])
 
         if sql.startswith("UPDATE lighting.emergency_broadcast_targets SET state='restored'"):

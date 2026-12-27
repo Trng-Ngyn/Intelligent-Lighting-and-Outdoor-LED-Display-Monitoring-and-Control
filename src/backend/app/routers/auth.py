@@ -76,6 +76,10 @@ def _token_hash(token: str) -> str:
     return hashlib.sha256(token.encode("utf-8")).hexdigest()
 
 
+def _as_utc(dt: datetime) -> datetime:
+    return dt.replace(tzinfo=timezone.utc) if dt.tzinfo is None else dt.astimezone(timezone.utc)
+
+
 def _decode_refresh_token(token: str) -> dict:
     try:
         payload = jwt.decode(
@@ -98,7 +102,10 @@ def _decode_refresh_token(token: str) -> dict:
 async def _parse_login_body(request: Request) -> LoginRequest:
     content_type = (request.headers.get("content-type") or "").lower()
     if "application/x-www-form-urlencoded" in content_type or "multipart/form-data" in content_type:
-        form = await request.form()
+        try:
+            form = await request.form()
+        except Exception:
+            raise HTTPException(status_code=422, detail="Form đăng nhập không hợp lệ")
         data = {
             "username": str(form.get("username", "")),
             "password": str(form.get("password", "")),
@@ -202,12 +209,19 @@ def refresh_token(body: RefreshRequest):
         not session
         or session["user_id"] != payload["sub"]
         or session["revoked_at"] is not None
-        or session["expires_at"] <= datetime.now(timezone.utc)
+        or _as_utc(session["expires_at"]) <= datetime.now(timezone.utc)
         or session["refresh_token_hash"] != old_hash
     ):
         raise HTTPException(
             status_code=401,
             detail="Refresh token không hợp lệ hoặc đã được sử dụng",
+        )
+
+    db_user = get_user_by_id(payload["sub"])
+    if db_user is not None and not db_user.get("is_active"):
+        raise HTTPException(
+            status_code=401,
+            detail="Tài khoản đã bị vô hiệu hóa; phiên đăng nhập không còn hiệu lực",
         )
 
     roles = payload.get("roles", [])
@@ -272,7 +286,7 @@ def logout(body: RefreshRequest):
         not session
         or session["user_id"] != payload["sub"]
         or session["revoked_at"] is not None
-        or session["expires_at"] <= datetime.now(timezone.utc)
+        or _as_utc(session["expires_at"]) <= datetime.now(timezone.utc)
         or session["refresh_token_hash"] != _token_hash(body.refresh_token)
     ):
         raise HTTPException(

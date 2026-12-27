@@ -1224,6 +1224,7 @@ components:
       schema:
         type: integer
         minimum: 1
+        maximum: 100000
         default: 1
     PageSize:
       name: pageSize
@@ -1411,6 +1412,9 @@ components:
         model:
           type: string
           nullable: true
+        is_demo:
+          type: boolean
+          description: Đánh dấu tài sản thử nghiệm từ ingestion_bindings để tách biệt dữ liệu Observation (AT 03/07).
         firmware:
           type: string
           nullable: true
@@ -1423,6 +1427,23 @@ components:
         status:
           type: string
           enum: [online, offline, degraded, unknown]
+        fault_code:
+          type: string
+          nullable: true
+        brightness:
+          type: number
+          nullable: true
+        power_w:
+          type: number
+          nullable: true
+        last_seen:
+          type: string
+          format: date-time
+          nullable: true
+        source_time:
+          type: string
+          format: date-time
+          nullable: true
         commissioned_at:
           type: string
           format: date-time
@@ -2138,7 +2159,11 @@ components:
               restoreCommandId: {type: string, format: uuid, nullable: true}
               previousContentId: {type: string, format: uuid, nullable: true}
               previousManifestId: {type: string, format: uuid, nullable: true}
+              sentAt: {type: string, format: date-time, nullable: true}
+              ackAt: {type: string, format: date-time, nullable: true}
+              latencySeconds: {type: number, nullable: true, description: "Độ trễ thực tế từ lúc kích hoạt đến khi màn hình ACK (DSP 08 mục tiêu < 15s)"}
               restoredAt: {type: string, format: date-time, nullable: true}
+              reason: {type: string, nullable: true}
     LedDisplayPlayback:
       type: object
       required: [assetId, assetCode, mode, overrideActive, serverTime]

@@ -14,7 +14,7 @@ from app.core.security import current_user
 
 from .audit import record_audit_event, record_denied_audit, require_scoped_roles, user_roles_in_scope
 from .db import Jsonb, connection, scope_clause
-from .domain import OpenApiLightingDimRequest
+from .domain import OpenApiLightingDimRequest, utc_dt
 
 router = APIRouter()
 
@@ -70,7 +70,7 @@ def list_assets(
     site_id: UUID | None = Query(default=None),
     kind: Literal["lighting", "led", "gateway"] | None = Query(default=None),
     status: Literal["online", "offline", "degraded", "fault", "unknown"] | None = Query(default=None),
-    page: int = Query(default=1, ge=1),
+    page: int = Query(default=1, ge=1, le=100000),
     pageSize: int = Query(default=100, ge=1, le=200),
     user: dict = Depends(current_user),
 ):
@@ -113,9 +113,11 @@ def list_assets(
             SELECT a.tenant_id, a.site_id, a.asset_id, a.asset_code, a.device_id, a.kind,
                    a.parent_id, a.location_id, a.circuit_id, a.model, a.firmware,
                    a.energy_mode, a.heartbeat_s, a.commissioned_at, a.retired_at,
+                   b.is_demo,
                    c.code AS circuit_code, l.name AS location_name, l.latitude, l.longitude,
                    t.source_time, t.received_time, t.power_w, t.metric_quality, t.details
             FROM lighting.assets a
+            LEFT JOIN lighting.ingestion_bindings b USING (tenant_id, site_id, asset_id)
             LEFT JOIN lighting.locations l USING (tenant_id, site_id, location_id)
             LEFT JOIN lighting.circuits c ON c.tenant_id=a.tenant_id AND c.site_id=a.site_id AND c.circuit_id=a.circuit_id
             LEFT JOIN LATERAL (
@@ -164,6 +166,7 @@ def list_assets(
             "latitude": _float_or_none(row["latitude"]),
             "longitude": _float_or_none(row["longitude"]),
             "model": row["model"],
+            "is_demo": bool(row["is_demo"]) if row.get("is_demo") is not None else False,
             "firmware": row["firmware"],
             "energy_mode": row["energy_mode"],
             "heartbeat_s": row["heartbeat_s"],
@@ -216,7 +219,9 @@ def get_asset(
             clauses.append("a.site_id = %s")
             params.append(x_site_id)
         row = conn.execute(
-            "SELECT a.* FROM lighting.assets a WHERE " + " AND ".join(clauses),
+            "SELECT a.*, b.is_demo FROM lighting.assets a "
+            "LEFT JOIN lighting.ingestion_bindings b USING (tenant_id, site_id, asset_id) "
+            "WHERE " + " AND ".join(clauses),
             params,
         ).fetchone()
     if row is None:
@@ -232,6 +237,7 @@ def get_asset(
         "location_id": str(row["location_id"]) if row["location_id"] else None,
         "circuit_id": str(row["circuit_id"]) if row["circuit_id"] else None,
         "model": row["model"],
+        "is_demo": bool(row["is_demo"]) if row.get("is_demo") is not None else False,
         "firmware": row["firmware"],
         "energy_mode": row["energy_mode"],
         "heartbeat_s": row["heartbeat_s"],
@@ -540,9 +546,11 @@ def get_operations_series(
     eff_site = site_id or x_site_id
     if eff_tenant is None or eff_site is None:
         raise HTTPException(status_code=422, detail="Cần cung cấp tenant_id và site_id (query hoặc header)")
-    if start_time >= end_time:
+    start_utc = utc_dt(start_time)
+    end_utc = utc_dt(end_time)
+    if start_utc >= end_utc:
         raise HTTPException(status_code=422, detail="start_time phải nhỏ hơn end_time")
-    if (end_time - start_time) > timedelta(days=31):
+    if (end_utc - start_utc) > timedelta(days=31):
         raise HTTPException(status_code=422, detail="Khoảng truy vấn tối đa 31 ngày")
 
     with connection(dicts=True) as conn:
@@ -562,7 +570,7 @@ def get_operations_series(
             )
             raise HTTPException(status_code=403, detail="Ngoài phạm vi tenant/site được cấp quyền")
 
-        params: list[Any] = [bucket_s, eff_tenant, eff_site, start_time, end_time]
+        params: list[Any] = [bucket_s, eff_tenant, eff_site, start_utc, end_utc]
         asset_clause = ""
         if asset_id is not None:
             asset_clause = "AND t.asset_id = %s"

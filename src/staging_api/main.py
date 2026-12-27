@@ -18,7 +18,7 @@ from sqlalchemy.engine import URL
 
 from .audit import record_audit_event
 from .db import Jsonb, connection, scope_clause, secret
-from .http_runtime import install_runtime_middleware
+from .http_runtime import API_METRICS, install_runtime_middleware
 
 
 def configure_auth():
@@ -84,32 +84,42 @@ def health():
 
 @app.get("/metrics", include_in_schema=False)
 def metrics():
-    with connection() as conn:
-        total, pending = conn.execute("""
-            SELECT count(*), count(*) FILTER (WHERE state IN ('queued','sent','executed'))
-            FROM lighting.staging_commands
-        """).fetchone()
-        receipts = conn.execute("SELECT count(*) FROM lighting.ingestion_receipts").fetchone()[0]
-        dlq = conn.execute("SELECT count(*) FROM lighting.ingestion_dlq").fetchone()[0]
-        led_scheduled = conn.execute(
-            "SELECT count(*) FROM lighting.led_contents WHERE status IN ('scheduled','active')"
-        ).fetchone()[0]
-        emergency_active = conn.execute(
-            "SELECT count(*) FROM lighting.emergency_broadcasts WHERE status='active' AND expires_at>clock_timestamp()"
-        ).fetchone()[0]
-        led_cmds_pending = conn.execute(
-            "SELECT count(*) FROM lighting.led_commands WHERE state IN ('queued','sent','acknowledged')"
-        ).fetchone()[0]
+    db_ok = 1
+    db_lines = ""
+    try:
+        with connection() as conn:
+            total, pending = conn.execute("""
+                SELECT count(*), count(*) FILTER (WHERE state IN ('queued','sent','executed'))
+                FROM lighting.staging_commands
+            """).fetchone()
+            receipts = conn.execute("SELECT count(*) FROM lighting.ingestion_receipts").fetchone()[0]
+            dlq = conn.execute("SELECT count(*) FROM lighting.ingestion_dlq").fetchone()[0]
+            led_scheduled = conn.execute(
+                "SELECT count(*) FROM lighting.led_contents WHERE status IN ('scheduled','active')"
+            ).fetchone()[0]
+            emergency_active = conn.execute(
+                "SELECT count(*) FROM lighting.emergency_broadcasts WHERE status='active' AND expires_at>clock_timestamp()"
+            ).fetchone()[0]
+            led_cmds_pending = conn.execute(
+                "SELECT count(*) FROM lighting.led_commands WHERE state IN ('queued','sent','acknowledged')"
+            ).fetchone()[0]
+        db_lines = (
+            "# TYPE pccom_commands_total gauge\npccom_commands_total " + str(total) + "\n"
+            + "# TYPE pccom_commands_pending gauge\npccom_commands_pending " + str(pending) + "\n"
+            + "# TYPE pccom_receipts_total gauge\npccom_receipts_total " + str(receipts) + "\n"
+            + "# TYPE pccom_dlq_total gauge\npccom_dlq_total " + str(dlq) + "\n"
+            + "# TYPE pccom_led_contents_scheduled gauge\npccom_led_contents_scheduled " + str(led_scheduled) + "\n"
+            + "# TYPE pccom_emergency_broadcasts_active gauge\npccom_emergency_broadcasts_active " + str(emergency_active) + "\n"
+            + "# TYPE pccom_led_commands_pending gauge\npccom_led_commands_pending " + str(led_cmds_pending) + "\n"
+        )
+    except Exception:
+        db_ok = 0
     body = (
-        "# TYPE pccom_mqtt_connected gauge\npccom_mqtt_connected "
+        "# TYPE pccom_db_connected gauge\npccom_db_connected " + str(db_ok) + "\n"
+        + "# TYPE pccom_mqtt_connected gauge\npccom_mqtt_connected "
         + str(int(dispatcher.connected.is_set())) + "\n"
-        + "# TYPE pccom_commands_total gauge\npccom_commands_total " + str(total) + "\n"
-        + "# TYPE pccom_commands_pending gauge\npccom_commands_pending " + str(pending) + "\n"
-        + "# TYPE pccom_receipts_total gauge\npccom_receipts_total " + str(receipts) + "\n"
-        + "# TYPE pccom_dlq_total gauge\npccom_dlq_total " + str(dlq) + "\n"
-        + "# TYPE pccom_led_contents_scheduled gauge\npccom_led_contents_scheduled " + str(led_scheduled) + "\n"
-        + "# TYPE pccom_emergency_broadcasts_active gauge\npccom_emergency_broadcasts_active " + str(emergency_active) + "\n"
-        + "# TYPE pccom_led_commands_pending gauge\npccom_led_commands_pending " + str(led_cmds_pending) + "\n"
+        + db_lines
+        + API_METRICS.prometheus_lines()
     )
     return Response(body, media_type="text/plain; version=0.0.4")
 

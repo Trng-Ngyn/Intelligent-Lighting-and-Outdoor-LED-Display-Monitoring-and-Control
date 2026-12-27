@@ -318,10 +318,10 @@ def list_audit_events(
             params.append(correlationId)
         if from_time is not None:
             clauses.append("created_at >= %s")
-            params.append(from_time)
+            params.append(utc_dt(from_time))
         if to_time is not None:
             clauses.append("created_at <= %s")
-            params.append(to_time)
+            params.append(utc_dt(to_time))
         rows = conn.execute(
             f"""
             SELECT seq, event_id, tenant_id, site_id, category, action, actor_id,

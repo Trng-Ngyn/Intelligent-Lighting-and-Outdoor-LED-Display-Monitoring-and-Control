@@ -6,6 +6,16 @@ groups:
         for: 2m
         labels: {severity: critical}
         annotations: {summary: "PCCOM Core API unavailable"}
+      - alert: CoreApi5xxDetected
+        expr: increase(pccom_http_errors_5xx_total[5m]) > 0
+        for: 0m
+        labels: {severity: critical}
+        annotations: {summary: "PCCOM Core API emitted HTTP 5xx error(s) — inspect Loki API_5XX correlation_id"}
+      - alert: DatabaseConnectionLost
+        expr: pccom_db_connected == 0
+        for: 1m
+        labels: {severity: critical}
+        annotations: {summary: "PCCOM Core API lost TimescaleDB connectivity"}
       - alert: MqttDisconnected
         expr: pccom_mqtt_connected == 0
         for: 1m
