@@ -29,36 +29,51 @@ from uuid import UUID, uuid4
 
 from fastapi import FastAPI
 
-REPO_ROOT = Path(__file__).resolve().parents[1]
+TESTS_DIR = Path(__file__).resolve().parent
+REPO_ROOT = TESTS_DIR.parent
 SRC_ROOT = REPO_ROOT / "src"
 BACKEND_ROOT = SRC_ROOT / "backend"
 for _p in (str(REPO_ROOT), str(BACKEND_ROOT), str(SRC_ROOT)):
     if _p not in sys.path:
         sys.path.insert(0, _p)
+if str(TESTS_DIR) not in sys.path:
+    sys.path.append(str(TESTS_DIR))
+
+# Reuse the already-loaded Week 08 harness module regardless of whether unittest
+# discovered it as top-level `test_w8_e2e_integration_and_audit` or package-qualified
+# `tests.test_w8_e2e_integration_and_audit`. Re-executing it under a second module name
+# after `test_api.py` loads `ai-inference/app` would create a fresh `app.core.security`
+# module while cached `staging_api.*` routers remain bound to the original `current_user`.
+_w8 = (
+    sys.modules.get("test_w8_e2e_integration_and_audit")
+    or sys.modules.get("tests.test_w8_e2e_integration_and_audit")
+)
+if _w8 is None:
+    import test_w8_e2e_integration_and_audit as _w8
+sys.modules.setdefault("test_w8_e2e_integration_and_audit", _w8)
+
+ADMIN_USER_ID = _w8.ADMIN_USER_ID
+LED_ID = _w8.LED_ID
+SITE_ID = _w8.SITE_ID
+TENANT_ID = _w8.TENANT_ID
+AsgiClient = _w8.AsgiClient
+InMemoryStagingDB = _w8.InMemoryStagingDB
+admin_audit = _w8.admin_audit
+audit = _w8.audit
+auth_router = _w8.auth_router
+controls_api = _w8.controls_api
+db_secret = _w8.db_secret
+dispatcher_mod = _w8.dispatcher_mod
+emergency = _w8.emergency
+led_workflow = _w8.led_workflow
+sec_mod = _w8.sec_mod
+settings = _w8.settings
 
 from iot_protocol.headers import build_headers
 from iot_protocol.signing import derive_device_key
 from staging_api.domain import evaluate_content_validation
 from staging_api.http_runtime import API_METRICS, install_runtime_middleware
 from staging_api.security_utils import totp_code
-from tests.test_w8_e2e_integration_and_audit import (
-    ADMIN_USER_ID,
-    LED_ID,
-    SITE_ID,
-    TENANT_ID,
-    AsgiClient,
-    InMemoryStagingDB,
-    admin_audit,
-    audit,
-    auth_router,
-    controls_api,
-    db_secret,
-    dispatcher_mod,
-    emergency,
-    led_workflow,
-    sec_mod,
-    settings,
-)
 from tools.staging import observe_api_health
 
 LED_2_ID = UUID("55555555-5555-4555-8555-555555555556")
