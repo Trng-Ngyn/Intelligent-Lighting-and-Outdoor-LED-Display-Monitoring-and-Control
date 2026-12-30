@@ -2,6 +2,19 @@
 
 [Chạy và kiểm thử W6-ML](W6-HUONG-DAN.md)
 
+## W5-ML · API phát hiện bất thường đèn LED
+
+Từ thư mục gốc, dùng Docker Compose để build và chạy service.
+
+```sh
+docker compose up --build -d --wait
+```
+
+Mở Swagger tại [http://127.0.0.1:8000/docs](http://127.0.0.1:8000/docs). Endpoint
+`POST /api/v1/ai/predict-anomaly` nhận batch từ 1 đến 500 mẫu. Hai model W3-ML
+được đóng gói sẵn. Xem [hướng dẫn W5-ML](docs/ai/W5-ML.md) để gửi request mẫu,
+đo độ trễ, kiểm tra F01/F02 và ghép service vào Compose Staging.
+
 ## Chạy thử MQTT 5 và API mTLS
 
 Chuẩn bị Linux hoặc WSL2, Docker với Compose v2, OpenSSL 3 và curl. Giải nén
