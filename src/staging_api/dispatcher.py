@@ -6,6 +6,7 @@ import os
 import queue
 import threading
 import time
+from datetime import datetime
 from uuid import UUID
 
 import paho.mqtt.client as mqtt
@@ -123,8 +124,15 @@ class Dispatcher:
         """Return True when an inbound dimming result (or northbound LED ack) was safely handled or discarded."""
         try:
             raw = json.loads(message.payload)
+            if not isinstance(raw, dict):
+                raise ValueError("Command result payload must be a JSON object")
             data = raw.get("data", raw)
-            cid = data.get("command_id", raw.get("correlation_id"))
+            if not isinstance(data, dict):
+                raise ValueError("Command result data must be a JSON object")
+            cid_raw = data.get("command_id", raw.get("correlation_id"))
+            if not cid_raw:
+                raise ValueError("Command result missing command_id/correlation_id")
+            cid = str(UUID(str(cid_raw)))
             with connection(dicts=True) as conn, conn.transaction():
                 row = conn.execute(
                     """
@@ -204,10 +212,15 @@ class Dispatcher:
         """Verify HMAC-signed LED content or emergency broadcast result and reconcile DB state."""
         try:
             raw = json.loads(message.payload)
+            if not isinstance(raw, dict):
+                raise ValueError("LED command result payload must be a JSON object")
             data = raw.get("data", raw)
-            cid = data.get("command_id", raw.get("correlation_id"))
-            if not cid:
+            if not isinstance(data, dict):
+                raise ValueError("LED command result data must be a JSON object")
+            cid_raw = data.get("command_id", raw.get("correlation_id"))
+            if not cid_raw:
                 return True
+            cid = str(UUID(str(cid_raw)))
             with connection(dicts=True) as conn, conn.transaction():
                 row = conn.execute(
                     """
@@ -435,14 +448,25 @@ class Dispatcher:
                         },
                     )
                 elif row["command_type"] == "emergency_clear" and row["reference_id"]:
-                    conn.execute(
-                        """
-                        UPDATE lighting.emergency_broadcast_targets
-                        SET state='restored', restored_at=clock_timestamp(), reason=%s
-                        WHERE broadcast_id=%s AND asset_id=%s
-                        """,
-                        (reason or "Player confirmed normal playlist restored", row["reference_id"], row["asset_id"]),
-                    )
+                    clear_failed = raw_status in ("failed", "rejected")
+                    if clear_failed:
+                        conn.execute(
+                            """
+                            UPDATE lighting.emergency_broadcast_targets
+                            SET state='failed', reason=%s
+                            WHERE broadcast_id=%s AND asset_id=%s
+                            """,
+                            (reason or f"Player reported emergency clear {raw_status}", row["reference_id"], row["asset_id"]),
+                        )
+                    else:
+                        conn.execute(
+                            """
+                            UPDATE lighting.emergency_broadcast_targets
+                            SET state='restored', restored_at=clock_timestamp(), reason=%s
+                            WHERE broadcast_id=%s AND asset_id=%s
+                            """,
+                            (reason or "Player confirmed normal playlist restored", row["reference_id"], row["asset_id"]),
+                        )
                     emg_meta = conn.execute(
                         "SELECT requested_by, verified_by FROM lighting.emergency_broadcasts WHERE broadcast_id = %s",
                         (row["reference_id"],),
@@ -514,6 +538,8 @@ class Dispatcher:
             if score is not None:
                 score = float(score)
             source_time = payload.get("source_time")
+            if source_time is not None:
+                datetime.fromisoformat(str(source_time).replace("Z", "+00:00"))
             with connection(dicts=True) as conn:
                 binding = conn.execute(
                     "SELECT tenant_id,site_id,asset_id FROM lighting.ingestion_bindings "

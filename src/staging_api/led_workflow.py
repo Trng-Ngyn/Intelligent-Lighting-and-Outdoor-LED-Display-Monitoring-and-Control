@@ -382,11 +382,19 @@ def run_sync_expired_contents() -> list[dict[str, Any]]:
         return sync_expired_contents(sync_conn)
 
 
-def _load_content_in_scope(conn, content_id: UUID, tenant_id: UUID, site_id: UUID) -> dict[str, Any]:
+def _load_content_in_scope(
+    conn,
+    content_id: UUID,
+    tenant_id: UUID,
+    site_id: UUID,
+    *,
+    for_update: bool = False,
+) -> dict[str, Any]:
+    lock_clause = " FOR UPDATE" if for_update else ""
     row = conn.execute(
-        """
+        f"""
         SELECT * FROM lighting.led_contents
-        WHERE content_id = %s AND tenant_id = %s AND site_id = %s
+        WHERE content_id = %s AND tenant_id = %s AND site_id = %s{lock_clause}
         """,
         (content_id, tenant_id, site_id),
     ).fetchone()
@@ -493,7 +501,7 @@ def list_content(
     site_id: UUID = Header(..., alias="X-Site-Id"),
     status: str | None = Query(default=None),
     search: str | None = Query(default=None, max_length=200),
-    page: int = Query(default=1, ge=1),
+    page: int = Query(default=1, ge=1, le=100000),
     pageSize: int = Query(default=20, ge=1, le=100),
     user: dict = Depends(current_user),
 ):
@@ -620,7 +628,7 @@ def update_content(
             target=f"content:{content_id}",
             category="publication",
         )
-        current = _load_content_in_scope(conn, content_id, tenant_id, site_id)
+        current = _load_content_in_scope(conn, content_id, tenant_id, site_id, for_update=True)
         if "ADMIN" not in roles and str(current["author_id"]) != str(user["user_id"]):
             record_denied_audit(
                 tenant_id=tenant_id,
@@ -644,17 +652,28 @@ def update_content(
 
         title = str(updates.get("title", current["title"])).strip()
         description = updates.get("description", current["description"])
-        media_uri = updates.get("mediaUri", current["media_uri"])
-        media_type = updates.get("mediaType", current["media_type"])
-        file_size = updates.get("fileSizeBytes", current["file_size_bytes"])
-        width_px = updates.get("widthPx", current["width_px"])
-        height_px = updates.get("heightPx", current["height_px"])
-        duration_sec = updates.get("durationSec", current["duration_sec"])
         playlist_items = (
             _normalize_playlist(body.playlistItems)
             if "playlistItems" in updates and body.playlistItems is not None
             else (current["playlist_items"] or [])
         )
+        # Keep primary mediaUri/mediaType in sync if PATCH replaced playlistItems without root media fields.
+        default_media_uri = (
+            playlist_items[0]["mediaUri"]
+            if "playlistItems" in updates and playlist_items
+            else current["media_uri"]
+        )
+        default_media_type = (
+            playlist_items[0]["mediaType"]
+            if "playlistItems" in updates and playlist_items
+            else current["media_type"]
+        )
+        media_uri = updates.get("mediaUri", default_media_uri)
+        media_type = updates.get("mediaType", default_media_type)
+        file_size = updates.get("fileSizeBytes", current["file_size_bytes"])
+        width_px = updates.get("widthPx", current["width_px"])
+        height_px = updates.get("heightPx", current["height_px"])
+        duration_sec = updates.get("durationSec", current["duration_sec"])
         target_strs = (
             sorted(set(str(t) for t in body.targetIds))
             if "targetIds" in updates and body.targetIds is not None
@@ -771,7 +790,7 @@ def validate_content(
             target=f"content:{content_id}",
             category="publication",
         )
-        current = _load_content_in_scope(conn, content_id, tenant_id, site_id)
+        current = _load_content_in_scope(conn, content_id, tenant_id, site_id, for_update=True)
         if current["status"] not in ("draft", "failed"):
             raise HTTPException(
                 status_code=409,
@@ -829,7 +848,7 @@ def submit_approval(
             target=f"content:{content_id}",
             category="approval",
         )
-        current = _load_content_in_scope(conn, content_id, tenant_id, site_id)
+        current = _load_content_in_scope(conn, content_id, tenant_id, site_id, for_update=True)
         if "ADMIN" not in roles and str(current["author_id"]) != str(user["user_id"]):
             record_denied_audit(
                 tenant_id=tenant_id,
@@ -1043,7 +1062,7 @@ def decide_approval(
         if approval is None:
             raise HTTPException(status_code=404, detail="Không tìm thấy yêu cầu phê duyệt")
 
-        content = _load_content_in_scope(conn, approval["content_id"], tenant_id, site_id)
+        content = _load_content_in_scope(conn, approval["content_id"], tenant_id, site_id, for_update=True)
 
         # DSP 03 HARD RULE: Self-approval is strictly prohibited (even for ADMIN).
         if str(user["user_id"]) == str(approval["author_id"]) or str(user["user_id"]) == str(content["author_id"]):
@@ -1211,6 +1230,14 @@ def publish_content(
             if existing_pub:
                 if existing_pub["content_id"] != content_id:
                     raise HTTPException(status_code=409, detail="Idempotency-Key đã dùng cho nội dung khác")
+                if existing_pub["schedule_mode"] != body.scheduleMode or (
+                    body.requestedStartAt is not None
+                    and _utc(existing_pub["requested_start_at"]) != _utc(body.requestedStartAt)
+                ):
+                    raise HTTPException(
+                        status_code=409,
+                        detail="Idempotency-Key đã dùng với thông số lịch phát khác",
+                    )
                 targets = conn.execute(
                     "SELECT * FROM lighting.led_publication_targets WHERE publication_id = %s ORDER BY asset_id",
                     (existing_pub["publication_id"],),
@@ -1218,7 +1245,7 @@ def publish_content(
                 cur = _load_content_in_scope(conn, content_id, tenant_id, site_id)
                 return _serialize_publication(existing_pub, targets, content_status=cur["status"])
 
-        content = _load_content_in_scope(conn, content_id, tenant_id, site_id)
+        content = _load_content_in_scope(conn, content_id, tenant_id, site_id, for_update=True)
 
         if content["status"] == "expired":
             record_denied_audit(
@@ -1322,6 +1349,20 @@ def publish_content(
 
         end_at = _utc(content["end_at"])
         if end_at <= now:
+            record_denied_audit(
+                tenant_id=tenant_id,
+                site_id=site_id,
+                category="publication",
+                action="CONTENT_PUBLISH_BLOCKED",
+                actor_id=user["user_id"],
+                requested_by=content["author_id"],
+                approved_by=approval["approver_id"],
+                executed_by=user["user_id"],
+                target=f"content:{content_id}",
+                final_state="expired",
+                reason="CONTENT_EXPIRED: Schedule end_at elapsed before distribution",
+                correlation_id=content_id,
+            )
             raise HTTPException(status_code=409, detail="CONTENT_EXPIRED: Nội dung đã hết hạn trước khi phân phối")
 
         requested_start = (
@@ -1517,7 +1558,7 @@ def revoke_content(
             target=f"content:{content_id}",
             category="publication",
         )
-        content = _load_content_in_scope(conn, content_id, tenant_id, site_id)
+        content = _load_content_in_scope(conn, content_id, tenant_id, site_id, for_update=True)
         if content["status"] not in ("approved", "scheduled", "active"):
             record_denied_audit(
                 tenant_id=tenant_id,

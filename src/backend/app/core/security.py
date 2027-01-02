@@ -71,11 +71,15 @@ def current_user(
 
         session = get_auth_session(session_id)
 
+        expires_at = session["expires_at"] if session else None
+        if expires_at is not None and expires_at.tzinfo is None:
+            expires_at = expires_at.replace(tzinfo=timezone.utc)
+
         if (
             not session
             or session["user_id"] != payload["sub"]
             or session["revoked_at"] is not None
-            or session["expires_at"] <= datetime.now(timezone.utc)
+            or expires_at <= datetime.now(timezone.utc)
         ):
             raise credentials_error
 

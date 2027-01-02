@@ -1,0 +1,41 @@
+{
+  "timestamp_utc": "2026-12-27T16:23:04.231392+00:00",
+  "overall_status": "PASS",
+  "zero_5xx_pass": true,
+  "checks": {
+    "metrics_file": {
+      "path": "docs\\backend\\evidence\\w9-be-metrics-snapshot.prom",
+      "values": {
+        "pccom_db_connected": 1.0,
+        "pccom_mqtt_connected": 1.0,
+        "pccom_api_uptime_seconds": 7.154,
+        "pccom_http_requests_total": 171.0,
+        "pccom_http_responses_total{status_class=\"2xx\"}": 149.0,
+        "pccom_http_responses_total{status_class=\"3xx\"}": 0.0,
+        "pccom_http_responses_total{status_class=\"4xx\"}": 22.0,
+        "pccom_http_responses_total{status_class=\"5xx\"}": 0.0,
+        "pccom_http_errors_5xx_total": 0.0,
+        "pccom_http_unhandled_exceptions_total": 0.0
+      },
+      "ok": true,
+      "issues": []
+    },
+    "log_files": {
+      "total_lines": 1,
+      "errors_5xx": 0,
+      "errors_500": 0,
+      "errors_503": 0,
+      "errors_502_504": 0,
+      "traceback_count": 0,
+      "correlation_ids": [],
+      "zero_5xx": true,
+      "samples": [],
+      "files": [
+        "docs\\backend\\evidence\\w9-be-asgi-log.txt"
+      ],
+      "ok": true,
+      "issues": []
+    }
+  },
+  "issues": []
+}

@@ -256,27 +256,31 @@ def evaluate_content_validation(
 
     all_media = [
         (
-            content["media_uri"],
-            content["media_type"],
-            int(content["file_size_bytes"]),
-            int(content["width_px"]),
-            int(content["height_px"]),
+            str(content.get("media_uri") or ""),
+            str(content.get("media_type") or ""),
+            int(content.get("file_size_bytes") or 0),
+            int(content.get("width_px") or 0),
+            int(content.get("height_px") or 0),
         )
     ]
     for item in playlist_items:
+        if not isinstance(item, dict):
+            continue
         all_media.append((
-            item.get("mediaUri", ""),
-            item.get("mediaType", ""),
-            int(item.get("fileSizeBytes", 0)),
-            int(item.get("widthPx", 0)),
-            int(item.get("heightPx", 0)),
+            str(item.get("mediaUri") or ""),
+            str(item.get("mediaType") or ""),
+            int(item.get("fileSizeBytes") or 0),
+            int(item.get("widthPx") or 0),
+            int(item.get("heightPx") or 0),
         ))
 
     bad_formats = []
     for uri, mtype, _, _, _ in all_media:
-        if mtype not in ALLOWED_MEDIA_TYPES:
+        norm_type = mtype.strip().lower()
+        norm_uri = uri.strip()
+        if norm_type not in ALLOWED_MEDIA_TYPES:
             bad_formats.append(f"Unsupported mediaType={mtype}")
-        if not any(uri.startswith(scheme) for scheme in ALLOWED_URI_SCHEMES):
+        if not any(norm_uri.lower().startswith(scheme) for scheme in ALLOWED_URI_SCHEMES):
             bad_formats.append(f"Unsupported URI scheme for {uri}")
     checks.append({
         "name": "codec_format",
@@ -299,9 +303,9 @@ def evaluate_content_validation(
     })
 
     total_size = (
-        sum(int(item.get("fileSizeBytes", 0)) for item in playlist_items)
+        sum(int(item.get("fileSizeBytes") or 0) for item in playlist_items if isinstance(item, dict))
         if playlist_items
-        else int(content["file_size_bytes"])
+        else int(content.get("file_size_bytes") or 0)
     )
     size_ok = 1 <= total_size <= MAX_TOTAL_MEDIA_BYTES
     checks.append({

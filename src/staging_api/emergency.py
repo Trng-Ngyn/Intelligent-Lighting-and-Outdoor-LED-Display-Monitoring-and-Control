@@ -26,6 +26,7 @@ from .security_utils import bootstrap_mfa_secret, canonical_json, sha256_hex, ve
 router = APIRouter()
 
 CHALLENGE_TTL_SECONDS = 120
+ACTIVE_TARGET_STATES = frozenset({"queued", "sent", "acknowledged", "active"})
 
 
 def _clean_mfa_before(value: Any) -> Any:
@@ -138,6 +139,24 @@ def _verify_second_layer(
             return UUID(str(actor["user_id"])), "challenge_dual_control"
 
     # Path 2: Inline Dual-Control credentials of a second distinct authorized user
+    if bool(secondary_username) != bool(secondary_password):
+        record_denied_audit(
+            tenant_id=tenant_id,
+            site_id=site_id,
+            category="emergency",
+            action="EMERGENCY_2FA_DENIED",
+            actor_id=actor["user_id"],
+            requested_by=requester_id,
+            executed_by=actor["user_id"],
+            target=target_desc,
+            final_state="denied",
+            reason="Incomplete dual-control credentials (both secondaryUsername and secondaryPassword are required)",
+        )
+        raise HTTPException(
+            status_code=403,
+            detail="Xác thực lớp 2 (Dual-Control) thất bại: cần cung cấp đầy đủ secondaryUsername và secondaryPassword",
+        )
+
     if secondary_username and secondary_password:
         sec_user_id: UUID | None = None
         sec_user = conn.execute(
@@ -255,13 +274,16 @@ def _enqueue_restore_for_target(
     now: datetime,
 ) -> dict[str, Any]:
     """Restore an LED screen to its valid normal scheduled playlist or safe fallback (never stale emergency)."""
-    # Do not clear if a newer active emergency is already overriding this exact display.
+    # Do not clear if a newer active emergency is still actively overriding this exact display.
+    # Filter by active target states so a superseded prior broadcast (still active on another screen)
+    # never blocks restoration of this display when the newer override ends first (QA SCRUM-53).
     newer = conn.execute(
         """
         SELECT 1 FROM lighting.emergency_broadcasts b
         JOIN lighting.emergency_broadcast_targets t USING (broadcast_id)
         WHERE t.asset_id = %s AND b.broadcast_id <> %s
           AND b.status = 'active' AND b.expires_at > %s
+          AND t.state IN ('queued', 'sent', 'acknowledged', 'active')
         LIMIT 1
         """,
         (asset_id, broadcast["broadcast_id"], now),
@@ -365,6 +387,14 @@ def sync_expired_emergencies(conn) -> list[dict[str, Any]]:
         ).fetchall()
         restored_summary = []
         for t in targets:
+            if t["state"] not in ACTIVE_TARGET_STATES:
+                restored_summary.append({
+                    "asset_id": str(t["asset_id"]),
+                    "restore_mode": "already_terminal",
+                    "target_state": t["state"],
+                    "command_id": None,
+                })
+                continue
             res = _enqueue_restore_for_target(
                 conn,
                 broadcast=b,
@@ -401,6 +431,7 @@ def run_sync_expired_emergencies() -> list[dict[str, Any]]:
 
 
 def _serialize_broadcast(b: dict[str, Any], targets: list[dict[str, Any]], now: datetime) -> dict[str, Any]:
+    activated_at = _utc(b["activated_at"])
     expires_at = _utc(b["expires_at"])
     remaining = max(0, int((expires_at - now).total_seconds())) if b["status"] == "active" else 0
     return {
@@ -420,7 +451,7 @@ def _serialize_broadcast(b: dict[str, Any], targets: list[dict[str, Any]], now: 
         "ttlSeconds": b["ttl_seconds"],
         "remainingTtlSeconds": remaining,
         "status": b["status"],
-        "activatedAt": _utc(b["activated_at"]).isoformat(),
+        "activatedAt": activated_at.isoformat(),
         "expiresAt": expires_at.isoformat(),
         "serverTime": now.isoformat(),
         "endedAt": _utc(b["ended_at"]).isoformat() if b["ended_at"] else None,
@@ -436,6 +467,11 @@ def _serialize_broadcast(b: dict[str, Any], targets: list[dict[str, Any]], now: 
                 "previousManifestId": str(t["previous_manifest_id"]) if t["previous_manifest_id"] else None,
                 "sentAt": _utc(t["sent_at"]).isoformat() if t["sent_at"] else None,
                 "ackAt": _utc(t["ack_at"]).isoformat() if t["ack_at"] else None,
+                "latencySeconds": (
+                    round(max(0.0, (_utc(t["ack_at"]) - activated_at).total_seconds()), 3)
+                    if t.get("ack_at")
+                    else None
+                ),
                 "restoredAt": _utc(t["restored_at"]).isoformat() if t["restored_at"] else None,
                 "reason": t["reason"],
             }
@@ -496,6 +532,7 @@ def _activate_emergency(
             JOIN lighting.emergency_broadcast_targets t USING (broadcast_id)
             WHERE t.asset_id = %s AND b.broadcast_id <> %s
               AND b.status = 'active' AND b.expires_at > %s
+              AND t.state IN ('queued', 'sent', 'acknowledged', 'active')
             ORDER BY b.activated_at DESC LIMIT 1
             """,
             (target_uuid, broadcast_id, now),
@@ -857,6 +894,11 @@ def activate_emergency_direct(
                 (tenant_id, site_id, UUID(user["user_id"]), idem_key),
             ).fetchone()
             if existing:
+                existing_targets = conn.execute(
+                    "SELECT * FROM lighting.emergency_broadcast_targets WHERE broadcast_id = %s ORDER BY asset_id",
+                    (existing["broadcast_id"],),
+                ).fetchall()
+                existing_target_ids = sorted(str(t["asset_id"]) for t in existing_targets)
                 if (
                     existing["title"] != payload_dict["title"]
                     or existing["message"] != payload_dict["message"]
@@ -864,6 +906,7 @@ def activate_emergency_direct(
                     or existing["authority_name"] != payload_dict["authorityName"]
                     or existing["reason"] != payload_dict["reason"]
                     or int(existing["ttl_seconds"]) != int(payload_dict["ttlSeconds"])
+                    or existing_target_ids != payload_dict["targetIds"]
                 ):
                     raise HTTPException(
                         status_code=409,
@@ -1023,6 +1066,11 @@ def cancel_emergency_broadcast(
                 status_code=409,
                 detail=f"Phiên cảnh báo khẩn cấp không còn hoạt động (trạng thái: '{row['status']}')",
             )
+        if _utc(row["expires_at"]) <= now:
+            raise HTTPException(
+                status_code=409,
+                detail="Phiên cảnh báo khẩn cấp đã hết hạn TTL; không thể hủy thủ công",
+            )
         if mfa_code is not None:
             secret_b32 = _user_mfa_secret(conn, user["user_id"])
             if not secret_b32 or not verify_totp(secret_b32, mfa_code):
@@ -1059,6 +1107,14 @@ def cancel_emergency_broadcast(
         ).fetchall()
         restored_summary = []
         for t in targets:
+            if t["state"] not in ACTIVE_TARGET_STATES:
+                restored_summary.append({
+                    "asset_id": str(t["asset_id"]),
+                    "restore_mode": "already_terminal",
+                    "target_state": t["state"],
+                    "command_id": None,
+                })
+                continue
             res = _enqueue_restore_for_target(
                 conn,
                 broadcast=updated,
@@ -1132,6 +1188,7 @@ def get_led_display_playback(
             JOIN lighting.emergency_broadcast_targets t USING (broadcast_id)
             WHERE b.tenant_id = %s AND b.site_id = %s AND t.asset_id = %s
               AND b.status = 'active' AND b.expires_at > %s
+              AND t.state IN ('queued', 'sent', 'acknowledged', 'active')
             ORDER BY b.activated_at DESC LIMIT 1
             """,
             (tenant_id, site_id, asset_id, now),

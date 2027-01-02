@@ -1,0 +1,17 @@
+# TYPE pccom_db_connected gauge
+pccom_db_connected 1
+# TYPE pccom_mqtt_connected gauge
+pccom_mqtt_connected 1
+# TYPE pccom_api_uptime_seconds gauge
+pccom_api_uptime_seconds 7.154
+# TYPE pccom_http_requests_total counter
+pccom_http_requests_total 171
+# TYPE pccom_http_responses_total counter
+pccom_http_responses_total{status_class="2xx"} 149
+pccom_http_responses_total{status_class="3xx"} 0
+pccom_http_responses_total{status_class="4xx"} 22
+pccom_http_responses_total{status_class="5xx"} 0
+# TYPE pccom_http_errors_5xx_total counter
+pccom_http_errors_5xx_total 0
+# TYPE pccom_http_unhandled_exceptions_total counter
+pccom_http_unhandled_exceptions_total 0
